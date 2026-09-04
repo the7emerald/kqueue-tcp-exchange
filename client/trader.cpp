@@ -15,7 +15,7 @@ int main() {
     }
 
     // Server address
-    sockaddr_in server_addr{};
+    struct sockaddr_in server_addr{};
     server_addr.sin_family = AF_INET;
     server_addr.sin_port = htons(9000);
 
@@ -28,7 +28,7 @@ int main() {
 
     if (connect(
             sock,
-            reinterpret_cast<sockaddr*>(&server_addr),
+            reinterpret_cast<struct sockaddr*>(&server_addr),
             sizeof(server_addr)) < 0) {
         perror("connect");
         close(sock);

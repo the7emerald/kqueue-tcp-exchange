@@ -17,14 +17,14 @@ int main() {
     std::cout << "Socket created\n";
 
     // 2. Server address
-    sockaddr_in server_addr{};
+    struct sockaddr_in server_addr{};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
     server_addr.sin_port = htons(9000);
 
     // 3. Bind
     if (bind(server_fd,
-             reinterpret_cast<sockaddr*>(&server_addr),
+             reinterpret_cast<struct sockaddr*>(&server_addr),
              sizeof(server_addr)) < 0) {
         perror("bind");
         close(server_fd);
@@ -43,12 +43,12 @@ int main() {
     std::cout << "Server listening on port 9000\n";
 
     // 5. Accept one client
-    sockaddr_in client_addr{};
+    struct sockaddr_in client_addr{};
     socklen_t client_len = sizeof(client_addr);
 
     int client_fd = accept(
         server_fd,
-        reinterpret_cast<sockaddr*>(&client_addr),
+        reinterpret_cast<struct sockaddr*>(&client_addr),
         &client_len
     );
 
