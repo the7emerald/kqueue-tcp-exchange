@@ -7,9 +7,9 @@ TRADER_SRC = client/trader.cpp
 MARKET_DATA_SRC = client/market_data.cpp
 
 # Executable paths
-SERVER_BIN = server/exchange_server
-TRADER_BIN = client/trader
-MARKET_DATA_BIN = client/market_data
+SERVER_BIN = server/run-server
+TRADER_BIN = client/run-trader
+MARKET_DATA_BIN = client/run-market-data
 
 .PHONY: all server trader market-data clean
 
