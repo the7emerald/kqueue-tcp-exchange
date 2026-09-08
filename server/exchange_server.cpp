@@ -13,6 +13,7 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <cstdlib>
+#include <cerrno>
 #include <poll.h>
 
 enum class ClientRole {
@@ -301,7 +302,9 @@ int main(int argc, char* argv[]) {
                 );
 
                 if (client_fd < 0) {
-                    perror("accept");
+                    if (errno != ECONNABORTED && errno != EINTR) {
+                        perror("accept");
+                    }
                     continue;
                 }
 
