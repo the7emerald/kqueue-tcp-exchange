@@ -524,6 +524,8 @@ int main(int argc, char* argv[]) {
                 i--;
                 continue;
             }
+            std::cout << "recv() on fd " << clientFd << ": " << bytes
+                      << " bytes: [" << std::string(buffer, bytes) << "]\n";
 
             fdToClientState[clientFd].buffer += std::string(buffer, bytes);
         }
