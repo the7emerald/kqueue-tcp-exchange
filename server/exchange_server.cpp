@@ -17,6 +17,16 @@
 #include <cerrno>
 #include <poll.h>
 #include <csignal>
+#include <climits>
+
+#include "common.h"
+#include "order_book.h"
+
+enum Ticker
+{
+    JNST,
+    IMCT,
+};
 
 enum class ClientRole {
     UNKNOWN,
@@ -75,6 +85,153 @@ struct ClientState {
     std::string buffer;
 };
 
+class Server {
+    std::unordered_map<int,ClientState> fdToClientState;
+    std::unordered_set<std::string> usernames;
+    std::unordered_map<std::string, std::unordered_set<int>> tickerToSubscribers;
+    std::vector<Orderbook> orderbooks;
+    int nextOrderId = 0;
+
+    bool isValidTicker(const std::string& ticker) {
+        return ticker == "JNST" || ticker == "IMCT";
+    }
+    bool isValidUsername(const std::string& username) {
+        return !username.empty() && usernames.find(username) == usernames.end();
+    }
+
+    bool isInt(std::string s) {
+        return !s.empty() && std::all_of(s.begin(), s.end(), ::isdigit);
+    }
+
+    std::optional<int> parseInt(const std::string& s) {
+        if (!isInt(s)) {
+            return std::nullopt;
+        }
+        long long value = std::stoll(s);
+        if (value < 1 || value > INT_MAX) {
+            return std::nullopt;
+        }
+        return static_cast<int>(value);
+
+    }
+
+    bool subscribe(int clientFd, const std::string& ticker) {
+        if (!isValidTicker(ticker)) {
+            sendReply(clientFd, ServerReply::ERROR, "Invalid ticker");
+            return false;
+        }
+        tickerToSubscribers[ticker].insert(clientFd);
+        sendReply(clientFd, ServerReply::OK);
+        return true;
+    }
+
+    bool handleUnknown(int clientFd, ClientCommand command, std::istringstream& iss) {
+        if (command == ClientCommand::LOGIN) {
+            std::string username;
+            iss >> username;
+            if (!isValidUsername(username)) {
+                sendReply(clientFd, ServerReply::ERROR, "Empty or already used username");
+                return false;
+            }
+            fdToClientState[clientFd].role = ClientRole::TRADER;
+            fdToClientState[clientFd].username = username;
+            usernames.insert(username);
+            sendReply(clientFd, ServerReply::OK);
+            return false;
+        }
+
+        if (command == ClientCommand::SUBSCRIBE) {
+            std::string ticker;
+            iss >> ticker;
+            bool success = subscribe(clientFd, ticker);
+            if (success) fdToClientState[clientFd].role = ClientRole::MARKET_DATA;
+            return success;
+        }
+        sendReply(clientFd, ServerReply::ERROR, "Must LOGIN or SUBSCRIBE first");
+        return false;
+    }
+
+    bool handleTrader(int clientFd, ClientCommand command, std::istringstream& iss) {
+        switch (command) {
+            case ClientCommand::BUY: {
+                std::string ticker;
+                iss >> ticker;
+                if (!isValidTicker(ticker)) {
+                    sendReply(clientFd, ServerReply::ERROR, "Invalid ticker");
+                    return false;
+                }
+                Ticker tickerEnum = (ticker == "JNST") ? Ticker::JNST : Ticker::IMCT;
+                
+                std::string priceStr, quantityStr;
+                iss >> priceStr >> quantityStr;
+                auto priceOpt = parseInt(priceStr);
+                auto quantityOpt = parseInt(quantityStr);
+                if (!priceOpt || !quantityOpt) {
+                    sendReply(clientFd, ServerReply::ERROR, "Price and quantity must be positive integers");
+                    return false;
+                }
+                int price = *priceOpt;
+                int quantity = *quantityOpt;
+                
+                Order order(Side::BUY, std::string(fdToClientState[clientFd].username), nextOrderId++, price, quantity);
+                std::vector<Trade> trades = orderbooks[tickerEnum].addOrder(order);
+                sendReply(clientFd, ServerReply::ORDER_ACCEPTED);
+
+                int boughtQuantity = 0;
+                std::unordered_map<std::string, int> soldMap;
+                for (const Trade& trade : trades) {
+                    boughtQuantity += trade.quantity;
+                    soldMap[trade.seller] += trade.quantity;
+                }
+                if (boughtQuantity > 0) {
+                    std::string tradeDetails = ticker + " " + std::to_string(quantity) + " " + std::to_string(price);
+                    sendReply(clientFd, ServerReply::BOUGHT, std::to_string(boughtQuantity));
+                    for (const auto& [seller, soldQty] : soldMap) {
+                        std::string sellerDetails = ticker + " " + std::to_string(soldQty) + " " + std::to_string(price);
+                        sendReply(clientFd, ServerReply::SOLD, sellerDetails);
+                    }
+                    for (int subscriberFd : tickerToSubscribers[ticker]) {
+                        sendReply(subscriberFd, ServerReply::TRADE, tradeDetails);
+                    }
+                }
+                break;
+            }
+            case ClientCommand::SELL:
+            case ClientCommand::CANCEL:
+                sendReply(clientFd, ServerReply::OK);
+                break;
+            case ClientCommand::QUIT:
+                sendReply(clientFd, ServerReply::OK);
+                return true;
+            default:
+                sendReply(clientFd, ServerReply::ERROR, "Invalid trader command");
+                break;
+        }
+        return false;
+    }
+
+public:
+
+    bool handleMessage(int clientFd, const std::string& message) {
+        std::cout << "[client " << clientFd << "] " << message << std::endl;
+
+        std::istringstream iss(message);
+        std::string commandWord;
+        iss >> commandWord;
+
+        ClientCommand command = parseCommand(commandWord);
+        ClientState& state = fdToClientState[clientFd];
+
+        if (state.role == ClientRole::UNKNOWN) {
+            return handleUnknown(clientFd, command, iss);
+        }
+
+        // Handle commands for TRADER and MARKET_DATA roles here...
+
+        return false; // Default case
+    }
+};
+
 
 void sendReply(int clientFd, ServerReply reply, const std::string& detail = "") {
     std::string line = toString(reply);
@@ -120,7 +277,7 @@ bool handleMessage(
 
             std::cout << "Client " << clientFd << " logged in as Trader \""
                       << username << "\"" << std::endl;
-            sendReply(clientFd, ServerReply::OK, "logged in as " + username);
+            sendReply(clientFd, ServerReply::OK);
             return false;
         }
 
@@ -131,12 +288,16 @@ bool handleMessage(
                 sendReply(clientFd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
                 return false;
             }
+            if (ticker != "JNST" && ticker != "IMCT") {
+                sendReply(clientFd, ServerReply::ERROR, "ticker is invalid.");
+                return false;
+            }
             state.role = ClientRole::MARKET_DATA;
             tickerToSubscribers[ticker].insert(clientFd);
             std::cout << "Client " << clientFd
                       << " is now a Market-Data client, subscribed to "
                       << ticker << std::endl;
-            sendReply(clientFd, ServerReply::OK, "subscribed to " + ticker);
+            sendReply(clientFd, ServerReply::OK);
             return false;
         }
         sendReply(clientFd, ServerReply::ERROR, "must LOGIN or SUBSCRIBE first");
@@ -151,7 +312,7 @@ bool handleMessage(
                 sendReply(clientFd, ServerReply::OK);
                 break;
             case ClientCommand::QUIT:
-                sendReply(clientFd, ServerReply::OK, "byeeee");
+                sendReply(clientFd, ServerReply::OK);
                 return true;
             default:
                 sendReply(clientFd, ServerReply::ERROR, "invalid trader command");
@@ -169,6 +330,10 @@ bool handleMessage(
                     sendReply(clientFd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
                     break;
                 }
+                if (ticker != "JNST" && ticker != "IMCT") {
+                    sendReply(clientFd, ServerReply::ERROR, "ticker is invalid.");
+                    break;
+                }
                 tickerToSubscribers[ticker].insert(clientFd);
                 sendReply(clientFd, ServerReply::OK, "subscribed to " + ticker);
                 break;
@@ -178,6 +343,10 @@ bool handleMessage(
                 iss >> ticker;
                 if (ticker.empty()) {
                     sendReply(clientFd, ServerReply::ERROR, "UNSUBSCRIBE requires a ticker");
+                    break;
+                }
+                if (ticker != "JNST" && ticker != "IMCT") {
+                    sendReply(clientFd, ServerReply::ERROR, "ticker is invalid.");
                     break;
                 }
                 tickerToSubscribers[ticker].erase(clientFd);

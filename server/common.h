@@ -2,13 +2,7 @@
 #define COMMON_H
 
 #include <cstdint>
-
-struct UserId {
-  std::uint32_t user;
-  explicit UserId(std::uint32_t id) : user(id) {}
-  UserId() : user(0) {}
-  bool operator==(const UserId &other) const { return user == other.user; }
-};
+typedef std::string UserId;
 
 enum class Side
 {
@@ -20,19 +14,22 @@ struct Order
 {
   Side side;
   UserId userId;
-  std::uint64_t orderId;
-  std::uint32_t price;
-  std::uint32_t quantity;
+  int orderId;
+  int price;
+  int quantity;
+
+  Order(Side side, UserId userId, int orderId, int price, int quantity) : 
+        side(side), userId(userId), orderId(orderId), price(price), quantity(quantity) {}
 };
 
 struct Trade
 {
   UserId buyer;
   UserId seller;
-  std::uint32_t price;
-  std::uint32_t quantity;
+  int price;
+  int quantity;
 
-  Trade(UserId buyer, UserId seller, std::uint32_t price, std::uint32_t quantity) : 
+  Trade(UserId buyer, UserId seller, int price, int quantity) : 
         buyer(buyer), seller(seller), price(price), quantity(quantity) {}
 };
 
