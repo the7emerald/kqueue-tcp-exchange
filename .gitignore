@@ -2,3 +2,5 @@ client/run-market-data
 client/run-trader
 server/run-server
 token
+
+*.pdf
