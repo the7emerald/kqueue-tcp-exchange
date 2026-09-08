@@ -15,9 +15,10 @@
 #include <unistd.h>
 #include <cstdlib>
 #include <cerrno>
-#include <poll.h>
 #include <csignal>
 #include <climits>
+#include <sys/event.h>
+#include <sys/time.h>
 
 #include "common.h"
 #include "order_book.h"
@@ -455,32 +456,49 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    //listen to all clients using poll
     int serverFd = *serverFdOut;
-    std::vector<pollfd> pollFds;
-    pollFds.push_back({serverFd, POLLIN, 0});
     
+    //use kqueue
+    int kq = kqueue();
+    if (kq < 0) {
+        perror("kqueue");
+        close(serverFd);
+        return 1;
+    }
+
+    struct kevent serverChange{};
+    EV_SET(&serverChange, serverFd, EVFILT_READ, EV_ADD, 0, 0, nullptr);
+    if (kevent(kq, &serverChange, 1, nullptr, 0, nullptr) < 0) {
+        perror("kevent (register server)");
+        close(serverFd);
+        close(kq);
+        return 1;
+    }
+
+    std::unordered_set<int> clientFds;
+    std::vector<struct kevent> eventList(64);
+
     //maps
     std::unordered_map<int,ClientState> fdToClientState;
     std::unordered_set<std::string> usernames;
     std::unordered_map<std::string, std::unordered_set<int>> tickerToSubscribers;
 
     while (true) {
-        int ready = poll(pollFds.data(), pollFds.size(), -1);
-        //error in poll
+        int ready = kevent(kq, nullptr, 0, eventList.data(), static_cast<int>(eventList.size()), nullptr);
+        //error in kevent
         if (ready < 0) {
-            perror("poll");
+            if (errno == EINTR) {
+                continue;
+            }
+            perror("kevent");
             break;
         }
         std::vector<int> quittingClients;
-        for (size_t i = 0; i < pollFds.size(); ++i) {
-            //no data to read
-            if (!(pollFds[i].revents & POLLIN)) {
-                continue;
-            }
+        for (int n = 0; n < ready; ++n) {
+            int fd = static_cast<int>(eventList[n].ident);
 
             //new client
-            if (pollFds[i].fd == serverFd) {
+            if (fd == serverFd) {
                 struct sockaddr_in clientAddr{};
                 socklen_t clientLen = sizeof(clientAddr);
 
@@ -497,14 +515,22 @@ int main(int argc, char* argv[]) {
                     continue;
                 }
 
+                struct kevent clientChange{};
+                EV_SET(&clientChange, clientFd, EVFILT_READ, EV_ADD, 0, 0, nullptr);
+                if (kevent(kq, &clientChange, 1, nullptr, 0, nullptr) < 0) {
+                    perror("kevent (register client)");
+                    close(clientFd);
+                    continue;
+                }
+
                 std::cout << "Client connected (fd "
                           << clientFd << ")\n";
-                pollFds.push_back({clientFd, POLLIN, 0});
+                clientFds.insert(clientFd);
                 continue;
             }
 
             //existing client
-            int clientFd = pollFds[i].fd;
+            int clientFd = fd;
             char buffer[1024];
             ssize_t bytes = recv(clientFd, buffer, sizeof(buffer) - 1, 0);
 
@@ -527,10 +553,8 @@ int main(int argc, char* argv[]) {
                     }
                 }
                 fdToClientState.erase(clientFd);
-                shutdown(clientFd, SHUT_RDWR);
                 close(clientFd);
-                pollFds.erase(pollFds.begin() + i);
-                i--;
+                clientFds.erase(clientFd);
                 continue;
             }
             std::cout << "recv() on fd " << clientFd << ": " << bytes
@@ -585,22 +609,17 @@ int main(int argc, char* argv[]) {
             fdToClientState.erase(clientFd);
             shutdown(clientFd, SHUT_RDWR);
             close(clientFd);
-            pollFds.erase(
-                std::remove_if(
-                    pollFds.begin(),
-                    pollFds.end(),
-                    [clientFd](const pollfd& pfd) { return pfd.fd == clientFd; }
-                ),
-                pollFds.end()
-            );
+            clientFds.erase(clientFd);
         }
     }
 
     //close everything
     std::cout<< "Shutting down server"<<std::endl;
-    for (const pollfd& pfd : pollFds) {
-        close(pfd.fd);
+    for (int clientFd : clientFds) {
+        close(clientFd);
     }
+    close(serverFd);
+    close(kq);
 
     return 0;
 }
