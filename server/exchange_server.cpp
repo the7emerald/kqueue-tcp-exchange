@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
+#include <optional>
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <cerrno>
 #include <poll.h>
+#include <csignal>
 
 enum class ClientRole {
     UNKNOWN,
@@ -70,6 +72,7 @@ std::string toString(ServerReply reply) {
 struct ClientState {
     ClientRole role = ClientRole::UNKNOWN;
     std::string username; 
+    std::string buffer;
 };
 
 
@@ -83,21 +86,20 @@ void sendReply(int clientFd, ServerReply reply, const std::string& detail = "") 
 }
 
 bool handleMessage(
-    int clientId,
     int clientFd,
     const std::string& message,
-    std::unordered_map<int, ClientState>& clientIdToState,
-    std::unordered_map<std::string, int>& usernameToClientId,
+    std::unordered_map<int, ClientState>& fdToClientState,
+    std::unordered_set<std::string>& usernames,
     std::unordered_map<std::string, std::unordered_set<int>>& tickerToSubscribers
 ) {
-    std::cout << "[client " << clientId << "] " << message << std::endl;
+    std::cout << "[client " << clientFd << "] " << message << std::endl;
 
     std::istringstream iss(message);
     std::string commandWord;
     iss >> commandWord;
 
     ClientCommand command = parseCommand(commandWord);
-    ClientState& state = clientIdToState[clientId];
+    ClientState& state = fdToClientState[clientFd];
 
     if (state.role == ClientRole::UNKNOWN) {
         if (command == ClientCommand::LOGIN) {
@@ -108,15 +110,15 @@ bool handleMessage(
                 return false;
             }
 
-            if (usernameToClientId.count(username) > 0) {
+            if (usernames.count(username) > 0) {
                 sendReply(clientFd, ServerReply::ERROR, "username already in use");
                 return false;
             }
             state.role = ClientRole::TRADER;
             state.username = username;
-            usernameToClientId[username] = clientId;
+            usernames.insert(username);
 
-            std::cout << "Client " << clientId << " logged in as Trader \""
+            std::cout << "Client " << clientFd << " logged in as Trader \""
                       << username << "\"" << std::endl;
             sendReply(clientFd, ServerReply::OK, "logged in as " + username);
             return false;
@@ -130,8 +132,8 @@ bool handleMessage(
                 return false;
             }
             state.role = ClientRole::MARKET_DATA;
-            tickerToSubscribers[ticker].insert(clientId);
-            std::cout << "Client " << clientId
+            tickerToSubscribers[ticker].insert(clientFd);
+            std::cout << "Client " << clientFd
                       << " is now a Market-Data client, subscribed to "
                       << ticker << std::endl;
             sendReply(clientFd, ServerReply::OK, "subscribed to " + ticker);
@@ -167,7 +169,7 @@ bool handleMessage(
                     sendReply(clientFd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
                     break;
                 }
-                tickerToSubscribers[ticker].insert(clientId);
+                tickerToSubscribers[ticker].insert(clientFd);
                 sendReply(clientFd, ServerReply::OK, "subscribed to " + ticker);
                 break;
             }
@@ -178,7 +180,7 @@ bool handleMessage(
                     sendReply(clientFd, ServerReply::ERROR, "UNSUBSCRIBE requires a ticker");
                     break;
                 }
-                tickerToSubscribers[ticker].erase(clientId);
+                tickerToSubscribers[ticker].erase(clientFd);
                 sendReply(clientFd, ServerReply::OK, "unsubscribed from " + ticker);
                 break;
             }
@@ -195,31 +197,30 @@ bool handleMessage(
     return false;
 }
 
-const char* defaultHost = "127.0.0.1";
-const int defaultPort = 5000;
-const int maxClients = 10;
+const char* DEFAULT_HOST = "127.0.0.1";
+const int DEFAULT_PORT = 5000;
+const int MAX_CLIENTS = 10;
 
-int main(int argc, char* argv[]) {
-
-    //take in args
+std::optional<int> setup(int argc, char* argv[]){
+//take in args
     if (argc > 3) {
         std::cerr << "Usage: " << argv[0] << " [host] [port]\n";
-        return 1;
+        return std::nullopt;
     }
 
-    const char* host = defaultHost;
-    int port = defaultPort;
+    const char* host = DEFAULT_HOST;
+    int port = DEFAULT_PORT;
 
     if (argc >= 2) {
         host = argv[1];
     } else {
-        std::cout << "No host given, using default host " << defaultHost << "\n";
+        std::cout << "No host given, using default host " << DEFAULT_HOST << "\n";
     }
 
     if (argc >= 3) {
         port = std::atoi(argv[2]);
     } else {
-        std::cout << "No port given, using default port " << defaultPort << "\n";
+        std::cout << "No port given, using default port " << DEFAULT_PORT << "\n";
     }
 
     //create socket
@@ -227,7 +228,7 @@ int main(int argc, char* argv[]) {
 
     if (serverFd < 0) {
         perror("socket");
-        return 1;
+        return std::nullopt;
     }
     std::cout << "Socket created"<<std::endl;
     int opt = 1;
@@ -243,49 +244,59 @@ int main(int argc, char* argv[]) {
     } else if (inet_pton(AF_INET, host, &serverAddr.sin_addr) <= 0) {
         perror("inet_pton");
         close(serverFd);
-        return 1;
+        return std::nullopt;
     }
     if (bind(serverFd,
              reinterpret_cast<struct sockaddr*>(&serverAddr),
              sizeof(serverAddr)) < 0) {
         perror("bind");
         close(serverFd);
-        return 1;
+        return std::nullopt;
     }
     std::cout << "Bind successful\n";
 
     //listen
-    if (listen(serverFd, maxClients) < 0) {
+    if (listen(serverFd, MAX_CLIENTS) < 0) {
         perror("listen");
         close(serverFd);
-        return 1;
+        return std::nullopt;
     }
 
     std::cout << "Server listening on " << host << ":" << port << std::endl;
+    return serverFd;
+}
 
+int main(int argc, char* argv[]) {
+    // A send() to a client that has already reset/closed its side can
+    // raise SIGPIPE; the default handler would kill the whole server over
+    // one bad client, so ignore it and let send() fail with EPIPE instead.
+    signal(SIGPIPE, SIG_IGN);
+
+    auto serverFdOut = setup(argc, argv);
+    if (!serverFdOut) {
+        return 1;
+    }
+    
     //listen to all clients using poll
+    int serverFd = *serverFdOut;
     std::vector<pollfd> pollFds;
     pollFds.push_back({serverFd, POLLIN, 0});
-
+    
     //maps
-    std::unordered_map<int, int> fdToClientId;
-    std::unordered_map<int, int> clientIdToFd;
-    std::unordered_map<int, std::string> clientIdToBuffer;
-
-    std::unordered_map<int, ClientState> clientIdToState;
-    std::unordered_map<std::string, int> usernameToClientId;
+    std::unordered_map<int,ClientState> fdToClientState;
+    std::unordered_set<std::string> usernames;
     std::unordered_map<std::string, std::unordered_set<int>> tickerToSubscribers;
-
-    int nextClientId = 1;
 
     while (true) {
         int ready = poll(pollFds.data(), pollFds.size(), -1);
+        //error in poll
         if (ready < 0) {
             perror("poll");
             break;
         }
-
+        std::vector<int> quittingClients;
         for (size_t i = 0; i < pollFds.size(); ++i) {
+            //no data to read
             if (!(pollFds[i].revents & POLLIN)) {
                 continue;
             }
@@ -308,12 +319,7 @@ int main(int argc, char* argv[]) {
                     continue;
                 }
 
-                int clientId = nextClientId++;
-                fdToClientId[clientFd] = clientId;
-                clientIdToFd[clientId] = clientFd;
-                clientIdToState[clientId] = ClientState{};
-
-                std::cout << "Client " << clientId << " connected (fd "
+                std::cout << "Client connected (fd "
                           << clientFd << ")\n";
                 pollFds.push_back({clientFd, POLLIN, 0});
                 continue;
@@ -321,44 +327,42 @@ int main(int argc, char* argv[]) {
 
             //existing client
             int clientFd = pollFds[i].fd;
-            int clientId = fdToClientId[clientFd];
             char buffer[1024];
             ssize_t bytes = recv(clientFd, buffer, sizeof(buffer) - 1, 0);
 
+            //disconnected client
             if (bytes <= 0) {
+                //error -- still proceed to disconnect
                 if (bytes < 0) {
                     perror("recv");
                 }
-                std::cout << "Client " << clientId << " disconnected (fd "
+                std::cout << "Client disconnected (fd "
                           << clientFd << ")\n";
 
-                const ClientState& state = clientIdToState[clientId];
+                const ClientState& state = fdToClientState[clientFd];
                 if (state.role == ClientRole::TRADER) {
-                    usernameToClientId.erase(state.username);
+                    usernames.erase(state.username);
                 }
-                for (auto& pair : tickerToSubscribers) {
-                    pair.second.erase(clientId);
+                else if(state.role == ClientRole::MARKET_DATA) {
+                    for (auto& pair : tickerToSubscribers) {
+                        pair.second.erase(clientFd);
+                    }
                 }
-                clientIdToState.erase(clientId);
-
+                fdToClientState.erase(clientFd);
                 shutdown(clientFd, SHUT_RDWR);
                 close(clientFd);
-                fdToClientId.erase(clientFd);
-                clientIdToFd.erase(clientId);
                 pollFds.erase(pollFds.begin() + i);
                 i--;
                 continue;
             }
 
-            clientIdToBuffer[clientId] += std::string(buffer, bytes);
+            fdToClientState[clientFd].buffer += std::string(buffer, bytes);
         }
 
         //process buffer
-        std::vector<int> disconnectedClients;
-        std::vector<int> quittingClients;
-        for (auto& pair : clientIdToBuffer) {
-            const int clientId = pair.first;
-            std::string& buffer = pair.second;
+        for (auto& pair : fdToClientState) {
+            int clientFd = pair.first;
+            std::string& buffer = pair.second.buffer;
             while (!buffer.empty()) {
                 //find msg
                 size_t msgEnd = buffer.find('\n');
@@ -369,56 +373,38 @@ int main(int argc, char* argv[]) {
                 buffer.erase(0, msgEnd + 1);
 
                 bool wantsToQuit = handleMessage(
-                    clientId,
-                    clientIdToFd[clientId],
+                    clientFd,
                     message,
-                    clientIdToState,
-                    usernameToClientId,
+                    fdToClientState,
+                    usernames,
                     tickerToSubscribers
                 );
 
                 if (wantsToQuit) {
-                    quittingClients.push_back(clientId);
+                    quittingClients.push_back(clientFd);
+                    std::cout<<"Discarding incomplete buffer for client "<<clientFd<<": "<<buffer<<std::endl;
+                    buffer.clear();
                     break;  // ignore anything still buffered after QUIT
                 }
             }
-            if(clientIdToFd.find(clientId) == clientIdToFd.end()) {
-                //incomeplete buffer -- discard
-                std::cout<<"Discarding incomplete buffer for client "<<clientId<<": "<<buffer<<std::endl;
-                buffer.clear();
-                disconnectedClients.push_back(clientId);
-            }
         }
-        for(auto clientId : disconnectedClients) {
-            clientIdToBuffer.erase(clientId);
-        }
-
         // Close out any client that just sent QUIT.
-        for (int clientId : quittingClients) {
-            auto fdIt = clientIdToFd.find(clientId);
-            if (fdIt == clientIdToFd.end()) {
-                continue;  // already gone (e.g. also hung up on us)
-            }
-            int clientFd = fdIt->second;
-
-            std::cout << "Client " << clientId << " quit (fd "
+        for (int clientFd : quittingClients) {
+            std::cout << "Client quit (fd "
                       << clientFd << ")\n";
 
-            const ClientState& state = clientIdToState[clientId];
+            const ClientState& state = fdToClientState[clientFd];
             if (state.role == ClientRole::TRADER) {
-                usernameToClientId.erase(state.username);
+                usernames.erase(state.username);
             }
+            else{
             for (auto& tickerPair : tickerToSubscribers) {
-                tickerPair.second.erase(clientId);
+                    tickerPair.second.erase(clientFd);
+                }
             }
-            clientIdToState.erase(clientId);
-            clientIdToBuffer.erase(clientId);
-
+            fdToClientState.erase(clientFd);
             shutdown(clientFd, SHUT_RDWR);
             close(clientFd);
-            fdToClientId.erase(clientFd);
-            clientIdToFd.erase(clientId);
-
             pollFds.erase(
                 std::remove_if(
                     pollFds.begin(),
