@@ -210,6 +210,15 @@ class Server {
         return false;
     }
 
+    void sendReply(int clientFd, ServerReply reply, const std::string& detail = "") {
+    std::string line = toString(reply);
+    if (!detail.empty()) {
+        line += " " + detail;
+    }
+    line += "\n";
+    send(clientFd, line.c_str(), line.size(), 0);
+}
+
 public:
 
     bool handleMessage(int clientFd, const std::string& message) {
