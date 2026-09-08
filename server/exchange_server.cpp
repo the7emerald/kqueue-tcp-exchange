@@ -43,7 +43,7 @@ enum class ServerReply {
     TRADE,
 };
 
-ClientCommand parse_command(const std::string& word) {
+ClientCommand parseCommand(const std::string& word) {
     if (word == "LOGIN") return ClientCommand::LOGIN;
     if (word == "BUY") return ClientCommand::BUY;
     if (word == "SELL") return ClientCommand::SELL;
@@ -54,7 +54,7 @@ ClientCommand parse_command(const std::string& word) {
     return ClientCommand::UNRECOGNIZED;
 }
 
-std::string to_string(ServerReply reply) {
+std::string toString(ServerReply reply) {
     switch (reply) {
         case ServerReply::OK: return "OK";
         case ServerReply::ERROR: return "ERROR";
@@ -73,52 +73,52 @@ struct ClientState {
 };
 
 
-void send_reply(int client_fd, ServerReply reply, const std::string& detail = "") {
-    std::string line = to_string(reply);
+void sendReply(int clientFd, ServerReply reply, const std::string& detail = "") {
+    std::string line = toString(reply);
     if (!detail.empty()) {
         line += " " + detail;
     }
     line += "\n";
-    send(client_fd, line.c_str(), line.size(), 0);
+    send(clientFd, line.c_str(), line.size(), 0);
 }
 
-bool handle_message(
-    int client_id,
-    int client_fd,
+bool handleMessage(
+    int clientId,
+    int clientFd,
     const std::string& message,
-    std::unordered_map<int, ClientState>& client_id_to_state,
-    std::unordered_map<std::string, int>& username_to_client_id,
-    std::unordered_map<std::string, std::unordered_set<int>>& ticker_to_subscribers
+    std::unordered_map<int, ClientState>& clientIdToState,
+    std::unordered_map<std::string, int>& usernameToClientId,
+    std::unordered_map<std::string, std::unordered_set<int>>& tickerToSubscribers
 ) {
-    std::cout << "[client " << client_id << "] " << message << std::endl;
+    std::cout << "[client " << clientId << "] " << message << std::endl;
 
     std::istringstream iss(message);
-    std::string command_word;
-    iss >> command_word;
+    std::string commandWord;
+    iss >> commandWord;
 
-    ClientCommand command = parse_command(command_word);
-    ClientState& state = client_id_to_state[client_id];
+    ClientCommand command = parseCommand(commandWord);
+    ClientState& state = clientIdToState[clientId];
 
     if (state.role == ClientRole::UNKNOWN) {
         if (command == ClientCommand::LOGIN) {
             std::string username;
             iss >> username;
             if (username.empty()) {
-                send_reply(client_fd, ServerReply::ERROR, "LOGIN requires a username");
+                sendReply(clientFd, ServerReply::ERROR, "LOGIN requires a username");
                 return false;
             }
 
-            if (username_to_client_id.count(username) > 0) {
-                send_reply(client_fd, ServerReply::ERROR, "username already in use");
+            if (usernameToClientId.count(username) > 0) {
+                sendReply(clientFd, ServerReply::ERROR, "username already in use");
                 return false;
             }
             state.role = ClientRole::TRADER;
             state.username = username;
-            username_to_client_id[username] = client_id;
+            usernameToClientId[username] = clientId;
 
-            std::cout << "Client " << client_id << " logged in as Trader \""
+            std::cout << "Client " << clientId << " logged in as Trader \""
                       << username << "\"" << std::endl;
-            send_reply(client_fd, ServerReply::OK, "logged in as " + username);
+            sendReply(clientFd, ServerReply::OK, "logged in as " + username);
             return false;
         }
 
@@ -126,18 +126,18 @@ bool handle_message(
             std::string ticker;
             iss >> ticker;
             if (ticker.empty()) {
-                send_reply(client_fd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
+                sendReply(clientFd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
                 return false;
             }
             state.role = ClientRole::MARKET_DATA;
-            ticker_to_subscribers[ticker].insert(client_id);
-            std::cout << "Client " << client_id
+            tickerToSubscribers[ticker].insert(clientId);
+            std::cout << "Client " << clientId
                       << " is now a Market-Data client, subscribed to "
                       << ticker << std::endl;
-            send_reply(client_fd, ServerReply::OK, "subscribed to " + ticker);
+            sendReply(clientFd, ServerReply::OK, "subscribed to " + ticker);
             return false;
         }
-        send_reply(client_fd, ServerReply::ERROR, "must LOGIN or SUBSCRIBE first");
+        sendReply(clientFd, ServerReply::ERROR, "must LOGIN or SUBSCRIBE first");
         return false;
     }
 
@@ -146,13 +146,13 @@ bool handle_message(
             case ClientCommand::BUY:
             case ClientCommand::SELL:
             case ClientCommand::CANCEL:
-                send_reply(client_fd, ServerReply::OK);
+                sendReply(clientFd, ServerReply::OK);
                 break;
             case ClientCommand::QUIT:
-                send_reply(client_fd, ServerReply::OK, "byeeee");
+                sendReply(clientFd, ServerReply::OK, "byeeee");
                 return true;
             default:
-                send_reply(client_fd, ServerReply::ERROR, "invalid trader command");
+                sendReply(clientFd, ServerReply::ERROR, "invalid trader command");
                 break;
         }
         return false;
@@ -164,29 +164,29 @@ bool handle_message(
                 std::string ticker;
                 iss >> ticker;
                 if (ticker.empty()) {
-                    send_reply(client_fd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
+                    sendReply(clientFd, ServerReply::ERROR, "SUBSCRIBE requires a ticker");
                     break;
                 }
-                ticker_to_subscribers[ticker].insert(client_id);
-                send_reply(client_fd, ServerReply::OK, "subscribed to " + ticker);
+                tickerToSubscribers[ticker].insert(clientId);
+                sendReply(clientFd, ServerReply::OK, "subscribed to " + ticker);
                 break;
             }
             case ClientCommand::UNSUBSCRIBE: {
                 std::string ticker;
                 iss >> ticker;
                 if (ticker.empty()) {
-                    send_reply(client_fd, ServerReply::ERROR, "UNSUBSCRIBE requires a ticker");
+                    sendReply(clientFd, ServerReply::ERROR, "UNSUBSCRIBE requires a ticker");
                     break;
                 }
-                ticker_to_subscribers[ticker].erase(client_id);
-                send_reply(client_fd, ServerReply::OK, "unsubscribed from " + ticker);
+                tickerToSubscribers[ticker].erase(clientId);
+                sendReply(clientFd, ServerReply::OK, "unsubscribed from " + ticker);
                 break;
             }
             case ClientCommand::QUIT:
-                send_reply(client_fd, ServerReply::OK, "byeeee");
+                sendReply(clientFd, ServerReply::OK, "byeeee");
                 return true;
             default:
-                send_reply(client_fd, ServerReply::ERROR, "invalid market-data command");
+                sendReply(clientFd, ServerReply::ERROR, "invalid market-data command");
                 break;
         }
         return false;
@@ -195,9 +195,9 @@ bool handle_message(
     return false;
 }
 
-const char* DEFAULT_HOST = "127.0.0.1";
-const int DEFAULT_PORT = 5000;
-const int MAX_CLIENTS = 10;
+const char* defaultHost = "127.0.0.1";
+const int defaultPort = 5000;
+const int maxClients = 10;
 
 int main(int argc, char* argv[]) {
 
@@ -207,232 +207,232 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const char* host = DEFAULT_HOST;
-    int port = DEFAULT_PORT;
+    const char* host = defaultHost;
+    int port = defaultPort;
 
     if (argc >= 2) {
         host = argv[1];
     } else {
-        std::cout << "No host given, using default host " << DEFAULT_HOST << "\n";
+        std::cout << "No host given, using default host " << defaultHost << "\n";
     }
 
     if (argc >= 3) {
         port = std::atoi(argv[2]);
     } else {
-        std::cout << "No port given, using default port " << DEFAULT_PORT << "\n";
+        std::cout << "No port given, using default port " << defaultPort << "\n";
     }
 
     //create socket
-    int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    int serverFd = socket(AF_INET, SOCK_STREAM, 0);
 
-    if (server_fd < 0) {
+    if (serverFd < 0) {
         perror("socket");
         return 1;
     }
     std::cout << "Socket created"<<std::endl;
     int opt = 1;
-    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    setsockopt(serverFd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
-    struct sockaddr_in server_addr{};
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(port);
+    struct sockaddr_in serverAddr{};
+    serverAddr.sin_family = AF_INET;
+    serverAddr.sin_port = htons(port);
 
     //bind to host and port
     if (std::strcmp(host, "0.0.0.0") == 0) {
-        server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    } else if (inet_pton(AF_INET, host, &server_addr.sin_addr) <= 0) {
+        serverAddr.sin_addr.s_addr = htonl(INADDR_ANY);
+    } else if (inet_pton(AF_INET, host, &serverAddr.sin_addr) <= 0) {
         perror("inet_pton");
-        close(server_fd);
+        close(serverFd);
         return 1;
     }
-    if (bind(server_fd,
-             reinterpret_cast<struct sockaddr*>(&server_addr),
-             sizeof(server_addr)) < 0) {
+    if (bind(serverFd,
+             reinterpret_cast<struct sockaddr*>(&serverAddr),
+             sizeof(serverAddr)) < 0) {
         perror("bind");
-        close(server_fd);
+        close(serverFd);
         return 1;
     }
     std::cout << "Bind successful\n";
 
     //listen
-    if (listen(server_fd, MAX_CLIENTS) < 0) {
+    if (listen(serverFd, maxClients) < 0) {
         perror("listen");
-        close(server_fd);
+        close(serverFd);
         return 1;
     }
 
     std::cout << "Server listening on " << host << ":" << port << std::endl;
 
     //listen to all clients using poll
-    std::vector<pollfd> poll_fds;
-    poll_fds.push_back({server_fd, POLLIN, 0});
+    std::vector<pollfd> pollFds;
+    pollFds.push_back({serverFd, POLLIN, 0});
 
     //maps
-    std::unordered_map<int, int> fd_to_client_id;
-    std::unordered_map<int, int> client_id_to_fd;
-    std::unordered_map<int, std::string> client_id_to_buffer;
+    std::unordered_map<int, int> fdToClientId;
+    std::unordered_map<int, int> clientIdToFd;
+    std::unordered_map<int, std::string> clientIdToBuffer;
 
-    std::unordered_map<int, ClientState> client_id_to_state;
-    std::unordered_map<std::string, int> username_to_client_id;
-    std::unordered_map<std::string, std::unordered_set<int>> ticker_to_subscribers;
+    std::unordered_map<int, ClientState> clientIdToState;
+    std::unordered_map<std::string, int> usernameToClientId;
+    std::unordered_map<std::string, std::unordered_set<int>> tickerToSubscribers;
 
-    int next_client_id = 1;
+    int nextClientId = 1;
 
     while (true) {
-        int ready = poll(poll_fds.data(), poll_fds.size(), -1);
+        int ready = poll(pollFds.data(), pollFds.size(), -1);
         if (ready < 0) {
             perror("poll");
             break;
         }
 
-        for (size_t i = 0; i < poll_fds.size(); ++i) {
-            if (!(poll_fds[i].revents & POLLIN)) {
+        for (size_t i = 0; i < pollFds.size(); ++i) {
+            if (!(pollFds[i].revents & POLLIN)) {
                 continue;
             }
 
             //new client
-            if (poll_fds[i].fd == server_fd) {
-                struct sockaddr_in client_addr{};
-                socklen_t client_len = sizeof(client_addr);
+            if (pollFds[i].fd == serverFd) {
+                struct sockaddr_in clientAddr{};
+                socklen_t clientLen = sizeof(clientAddr);
 
-                int client_fd = accept(
-                    server_fd,
-                    reinterpret_cast<struct sockaddr*>(&client_addr),
-                    &client_len
+                int clientFd = accept(
+                    serverFd,
+                    reinterpret_cast<struct sockaddr*>(&clientAddr),
+                    &clientLen
                 );
 
-                if (client_fd < 0) {
+                if (clientFd < 0) {
                     if (errno != ECONNABORTED && errno != EINTR) {
                         perror("accept");
                     }
                     continue;
                 }
 
-                int client_id = next_client_id++;
-                fd_to_client_id[client_fd] = client_id;
-                client_id_to_fd[client_id] = client_fd;
-                client_id_to_state[client_id] = ClientState{};
+                int clientId = nextClientId++;
+                fdToClientId[clientFd] = clientId;
+                clientIdToFd[clientId] = clientFd;
+                clientIdToState[clientId] = ClientState{};
 
-                std::cout << "Client " << client_id << " connected (fd "
-                          << client_fd << ")\n";
-                poll_fds.push_back({client_fd, POLLIN, 0});
+                std::cout << "Client " << clientId << " connected (fd "
+                          << clientFd << ")\n";
+                pollFds.push_back({clientFd, POLLIN, 0});
                 continue;
             }
 
             //existing client
-            int client_fd = poll_fds[i].fd;
-            int client_id = fd_to_client_id[client_fd];
+            int clientFd = pollFds[i].fd;
+            int clientId = fdToClientId[clientFd];
             char buffer[1024];
-            ssize_t bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
+            ssize_t bytes = recv(clientFd, buffer, sizeof(buffer) - 1, 0);
 
             if (bytes <= 0) {
                 if (bytes < 0) {
                     perror("recv");
                 }
-                std::cout << "Client " << client_id << " disconnected (fd "
-                          << client_fd << ")\n";
+                std::cout << "Client " << clientId << " disconnected (fd "
+                          << clientFd << ")\n";
 
-                const ClientState& state = client_id_to_state[client_id];
+                const ClientState& state = clientIdToState[clientId];
                 if (state.role == ClientRole::TRADER) {
-                    username_to_client_id.erase(state.username);
+                    usernameToClientId.erase(state.username);
                 }
-                for (auto& pair : ticker_to_subscribers) {
-                    pair.second.erase(client_id);
+                for (auto& pair : tickerToSubscribers) {
+                    pair.second.erase(clientId);
                 }
-                client_id_to_state.erase(client_id);
+                clientIdToState.erase(clientId);
 
-                shutdown(client_fd, SHUT_RDWR);
-                close(client_fd);
-                fd_to_client_id.erase(client_fd);
-                client_id_to_fd.erase(client_id);
-                poll_fds.erase(poll_fds.begin() + i);
+                shutdown(clientFd, SHUT_RDWR);
+                close(clientFd);
+                fdToClientId.erase(clientFd);
+                clientIdToFd.erase(clientId);
+                pollFds.erase(pollFds.begin() + i);
                 i--;
                 continue;
             }
 
-            client_id_to_buffer[client_id] += std::string(buffer, bytes);
+            clientIdToBuffer[clientId] += std::string(buffer, bytes);
         }
 
         //process buffer
-        std::vector<int> disconnected_clients;
-        std::vector<int> quitting_clients;
-        for (auto& pair : client_id_to_buffer) {
-            const int client_id = pair.first;
+        std::vector<int> disconnectedClients;
+        std::vector<int> quittingClients;
+        for (auto& pair : clientIdToBuffer) {
+            const int clientId = pair.first;
             std::string& buffer = pair.second;
             while (!buffer.empty()) {
                 //find msg
-                size_t msg_end = buffer.find('\n');
-                if (msg_end == std::string::npos) {
+                size_t msgEnd = buffer.find('\n');
+                if (msgEnd == std::string::npos) {
                     break;
                 }
-                std::string message = buffer.substr(0, msg_end);
-                buffer.erase(0, msg_end + 1);
+                std::string message = buffer.substr(0, msgEnd);
+                buffer.erase(0, msgEnd + 1);
 
-                bool wants_to_quit = handle_message(
-                    client_id,
-                    client_id_to_fd[client_id],
+                bool wantsToQuit = handleMessage(
+                    clientId,
+                    clientIdToFd[clientId],
                     message,
-                    client_id_to_state,
-                    username_to_client_id,
-                    ticker_to_subscribers
+                    clientIdToState,
+                    usernameToClientId,
+                    tickerToSubscribers
                 );
 
-                if (wants_to_quit) {
-                    quitting_clients.push_back(client_id);
+                if (wantsToQuit) {
+                    quittingClients.push_back(clientId);
                     break;  // ignore anything still buffered after QUIT
                 }
             }
-            if(client_id_to_fd.find(client_id) == client_id_to_fd.end()) {
+            if(clientIdToFd.find(clientId) == clientIdToFd.end()) {
                 //incomeplete buffer -- discard
-                std::cout<<"Discarding incomplete buffer for client "<<client_id<<": "<<buffer<<std::endl;
+                std::cout<<"Discarding incomplete buffer for client "<<clientId<<": "<<buffer<<std::endl;
                 buffer.clear();
-                disconnected_clients.push_back(client_id);
+                disconnectedClients.push_back(clientId);
             }
         }
-        for(auto client_id : disconnected_clients) {
-            client_id_to_buffer.erase(client_id);
+        for(auto clientId : disconnectedClients) {
+            clientIdToBuffer.erase(clientId);
         }
 
         // Close out any client that just sent QUIT.
-        for (int client_id : quitting_clients) {
-            auto fd_it = client_id_to_fd.find(client_id);
-            if (fd_it == client_id_to_fd.end()) {
+        for (int clientId : quittingClients) {
+            auto fdIt = clientIdToFd.find(clientId);
+            if (fdIt == clientIdToFd.end()) {
                 continue;  // already gone (e.g. also hung up on us)
             }
-            int client_fd = fd_it->second;
+            int clientFd = fdIt->second;
 
-            std::cout << "Client " << client_id << " quit (fd "
-                      << client_fd << ")\n";
+            std::cout << "Client " << clientId << " quit (fd "
+                      << clientFd << ")\n";
 
-            const ClientState& state = client_id_to_state[client_id];
+            const ClientState& state = clientIdToState[clientId];
             if (state.role == ClientRole::TRADER) {
-                username_to_client_id.erase(state.username);
+                usernameToClientId.erase(state.username);
             }
-            for (auto& ticker_pair : ticker_to_subscribers) {
-                ticker_pair.second.erase(client_id);
+            for (auto& tickerPair : tickerToSubscribers) {
+                tickerPair.second.erase(clientId);
             }
-            client_id_to_state.erase(client_id);
-            client_id_to_buffer.erase(client_id);
+            clientIdToState.erase(clientId);
+            clientIdToBuffer.erase(clientId);
 
-            shutdown(client_fd, SHUT_RDWR);
-            close(client_fd);
-            fd_to_client_id.erase(client_fd);
-            client_id_to_fd.erase(client_id);
+            shutdown(clientFd, SHUT_RDWR);
+            close(clientFd);
+            fdToClientId.erase(clientFd);
+            clientIdToFd.erase(clientId);
 
-            poll_fds.erase(
+            pollFds.erase(
                 std::remove_if(
-                    poll_fds.begin(),
-                    poll_fds.end(),
-                    [client_fd](const pollfd& pfd) { return pfd.fd == client_fd; }
+                    pollFds.begin(),
+                    pollFds.end(),
+                    [clientFd](const pollfd& pfd) { return pfd.fd == clientFd; }
                 ),
-                poll_fds.end()
+                pollFds.end()
             );
         }
     }
 
     //close everything
     std::cout<< "Shutting down server"<<std::endl;
-    for (const pollfd& pfd : poll_fds) {
+    for (const pollfd& pfd : pollFds) {
         close(pfd.fd);
     }
 
