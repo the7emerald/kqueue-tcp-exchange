@@ -71,7 +71,12 @@ int main(int argc, char* argv[]){
     if (argc >= 5) {
         srcAddrs = parseSourceAddrs(argv[4]);
         if (srcAddrs.empty()) return 1;
-        std::cout << "parsed " << srcAddrs.size()<< " aliases";
+        std::cout << "parsed " << srcAddrs.size()<< " aliases"<< std::endl;
+    } else {
+        struct sockaddr_in any{};
+        any.sin_family = AF_INET;
+        any.sin_addr.s_addr = INADDR_ANY;
+        srcAddrs.push_back(any);
     }
 
     std::vector<int> fds;
@@ -82,15 +87,15 @@ int main(int argc, char* argv[]){
         for(int j=0;j<MAX_ATTEMPTS;j++){ //try to bind 
             int fd= socket(AF_INET,SOCK_STREAM,0);
             if(fd<0){
-                std::cerr<<"socket failed at connection "<<(i+1)<<std::endl;
-                perror("socket");
+                // std::cerr<<"socket failed at connection "<<(i+1)<<std::endl;
+                // perror("socket");
                 continue;
             }
             struct sockaddr_in src=srcAddrs[srcInd];
             srcInd=(srcInd+1)%srcAddrs.size();
             if(bind(fd,reinterpret_cast<struct sockaddr*>(&src),sizeof(src))<0){
-                std::cerr<<"bind failed at connection "<<(i+1)<<std::endl;
-                perror("bind");
+                // std::cerr<<"bind failed at connection "<<(i+1)<<std::endl;
+                // perror("bind");
                 close(fd);
                 continue;
             }
@@ -100,9 +105,9 @@ int main(int argc, char* argv[]){
                 break;
             }
             close(fd);
-            std::cerr<<"connect failed at connection "<<(i+1)<<std::endl;
-            perror("connect");
-            usleep(100000); //wait for 100ms before retrying
+            // std::cerr<<"connect failed at connection "<<(i+1)<<std::endl;
+            // perror("connect");
+            usleep(1000000); //wait for 1000ms before retrying
         }
         if(!connected){
             std::cerr<<"failed to connect after "<<MAX_ATTEMPTS<<" attempts"<<std::endl;
