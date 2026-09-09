@@ -2,7 +2,7 @@ CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -pedantic
 
 # Source files
-SERVER_SRC = server/exchange_server.cpp
+SERVER_SRC = server/exchange_server.cpp server/parser.cpp server/order_book.cpp
 TRADER_SRC = client/trader.cpp
 MARKET_DATA_SRC = client/market_data.cpp
 
