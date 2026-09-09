@@ -109,11 +109,22 @@ class Server {
             return std::nullopt;
         }
         long long value = std::stoll(s);
-        if (value < 1 || value > INT_MAX) {
+        if (value < 0 || value > INT_MAX) {
             return std::nullopt;
         }
         return static_cast<int>(value);
+    }
 
+    std::optional<int> parsePriceQuantity(const std::string& s) {
+        auto valueOpt = parseInt(s);
+        if (!valueOpt || *valueOpt <= 0) {
+            return std::nullopt;
+        }
+        return valueOpt;
+    }
+
+    std::optional<int> parseOrderId(const std::string& s) {
+        return parseInt(s);
     }
 
     bool subscribe(int clientFd, const std::string& ticker) {
@@ -163,8 +174,8 @@ class Server {
 
         std::string priceStr, quantityStr;
         iss >> priceStr >> quantityStr;
-        auto priceOpt = parseInt(priceStr);
-        auto quantityOpt = parseInt(quantityStr);
+        auto priceOpt = parsePriceQuantity(priceStr);
+        auto quantityOpt = parsePriceQuantity(quantityStr);
         if (!priceOpt || !quantityOpt) {
             sendReply(clientFd, ServerReply::ERROR, "Price and quantity must be positive integers");
             return false;
@@ -206,16 +217,41 @@ class Server {
         }
     }
 
+    bool cancelOrder(int clientFd, std::istringstream& iss) {
+        std::string orderIdStr;
+        iss >> orderIdStr;
+        auto orderIdOpt = parseOrderId(orderIdStr);
+        if (!orderIdOpt) {
+            sendReply(clientFd, ServerReply::ERROR, "Invalid order ID");
+            return false;
+        }
+        int orderId = *orderIdOpt;
+
+        bool cancelled = false;
+        for (auto& orderbook : orderbooks) {
+            if (orderbook.cancelOrder(orderId)) {
+                cancelled = true;
+                break;
+            }
+        }
+
+        if (cancelled) {
+            sendReply(clientFd, ServerReply::ORDER_CANCELLED, std::to_string(orderId));
+        } else {
+            sendReply(clientFd, ServerReply::ERROR, "Order ID not found");
+        }
+        return cancelled;
+    }
+
     bool handleTrader(int clientFd, ClientCommand command, std::istringstream& iss) {
         switch (command) {
             case ClientCommand::BUY: 
             case ClientCommand::SELL: {
-                placeOrder(clientFd, command, iss);
+                return placeOrder(clientFd, command, iss);
                 break;
             }
             case ClientCommand::CANCEL:
-                
-                sendReply(clientFd, ServerReply::OK);
+                return cancelOrder(clientFd, iss);
                 break;
             case ClientCommand::QUIT:
                 sendReply(clientFd, ServerReply::OK);
