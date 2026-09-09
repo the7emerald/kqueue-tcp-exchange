@@ -1,8 +1,22 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-#include <cstdint>
+#include <string>
+
 typedef std::string UserId;
+
+enum Ticker
+{
+  JNST,
+  IMCT,
+  TICKER_COUNT,
+};
+
+struct OrderRequest {
+    Ticker ticker;
+    int quantity;
+    int price;
+};
 
 enum class Side
 {
@@ -19,7 +33,7 @@ struct Order
   int quantity;
 
   Order(Side side, UserId userId, int orderId, int price, int quantity) : 
-        side(side), userId(userId), orderId(orderId), price(price), quantity(quantity) {}
+        side(side), userId(userId), orderId(orderId), price(price), quantity(quantity) {}     
 };
 
 struct Trade
