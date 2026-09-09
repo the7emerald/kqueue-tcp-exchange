@@ -350,7 +350,7 @@ public:
 
 const char* DEFAULT_HOST = "127.0.0.1";
 const int DEFAULT_PORT = 5000;
-const int MAX_CLIENTS = 10;
+const int MAX_CLIENTS = 4096;
 
 std::optional<int> setup(int argc, char* argv[]){
 //take in args
