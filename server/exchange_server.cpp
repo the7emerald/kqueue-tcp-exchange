@@ -152,53 +152,69 @@ class Server {
         return false;
     }
 
+    bool placeOrder(int clientFd, ClientCommand command, std::istringstream& iss) {
+        std::string ticker;
+        iss >> ticker;
+        if (!isValidTicker(ticker)) {
+            sendReply(clientFd, ServerReply::ERROR, "Invalid ticker");
+            return false;
+        }
+        Ticker tickerEnum = (ticker == "JNST") ? Ticker::JNST : Ticker::IMCT;
+
+        std::string priceStr, quantityStr;
+        iss >> priceStr >> quantityStr;
+        auto priceOpt = parseInt(priceStr);
+        auto quantityOpt = parseInt(quantityStr);
+        if (!priceOpt || !quantityOpt) {
+            sendReply(clientFd, ServerReply::ERROR, "Price and quantity must be positive integers");
+            return false;
+        }
+        int price = *priceOpt;
+        int quantity = *quantityOpt;
+
+        Order order(
+            (command == ClientCommand::BUY) ? Side::BUY : Side::SELL,
+            fdToClientState[clientFd].username,
+            nextOrderId++,
+            price,
+            quantity
+        );
+        sendReply(clientFd, ServerReply::ORDER_ACCEPTED, std::to_string(order.orderId));
+
+        int tradedQuantity = 0;
+        std::unordered_map<std::string, int> counterpartyMap;
+        std::vector<Trade> trades = orderbooks[tickerEnum].addOrder(order);
+        for (const Trade& trade : trades) {
+            tradedQuantity += trade.quantity;
+            if (trade.buyer == fdToClientState[clientFd].username) {
+                counterpartyMap[trade.seller] += trade.quantity;
+            } else {
+                counterpartyMap[trade.buyer] += trade.quantity;
+            }
+        }
+
+        if (tradedQuantity > 0) {
+            std::string tradeDetails = ticker + " " + std::to_string(tradedQuantity) + " " + std::to_string(price);
+            sendReply(clientFd, ServerReply::TRADE, tradeDetails);
+            for (const auto& [counterparty, qty] : counterpartyMap) {
+                std::string counterpartyDetails = ticker + " " + std::to_string(qty) + " " + std::to_string(price);
+                sendReply(clientFd, ServerReply::TRADE, counterpartyDetails);
+            }
+            for (int subscriberFd : tickerToSubscribers[ticker]) {
+                sendReply(subscriberFd, ServerReply::TRADE, tradeDetails);
+            }
+        }
+    }
+
     bool handleTrader(int clientFd, ClientCommand command, std::istringstream& iss) {
         switch (command) {
-            case ClientCommand::BUY: {
-                std::string ticker;
-                iss >> ticker;
-                if (!isValidTicker(ticker)) {
-                    sendReply(clientFd, ServerReply::ERROR, "Invalid ticker");
-                    return false;
-                }
-                Ticker tickerEnum = (ticker == "JNST") ? Ticker::JNST : Ticker::IMCT;
-                
-                std::string priceStr, quantityStr;
-                iss >> priceStr >> quantityStr;
-                auto priceOpt = parseInt(priceStr);
-                auto quantityOpt = parseInt(quantityStr);
-                if (!priceOpt || !quantityOpt) {
-                    sendReply(clientFd, ServerReply::ERROR, "Price and quantity must be positive integers");
-                    return false;
-                }
-                int price = *priceOpt;
-                int quantity = *quantityOpt;
-                
-                Order order(Side::BUY, std::string(fdToClientState[clientFd].username), nextOrderId++, price, quantity);
-                std::vector<Trade> trades = orderbooks[tickerEnum].addOrder(order);
-                sendReply(clientFd, ServerReply::ORDER_ACCEPTED);
-
-                int boughtQuantity = 0;
-                std::unordered_map<std::string, int> soldMap;
-                for (const Trade& trade : trades) {
-                    boughtQuantity += trade.quantity;
-                    soldMap[trade.seller] += trade.quantity;
-                }
-                if (boughtQuantity > 0) {
-                    std::string tradeDetails = ticker + " " + std::to_string(quantity) + " " + std::to_string(price);
-                    sendReply(clientFd, ServerReply::BOUGHT, std::to_string(boughtQuantity));
-                    for (const auto& [seller, soldQty] : soldMap) {
-                        std::string sellerDetails = ticker + " " + std::to_string(soldQty) + " " + std::to_string(price);
-                        sendReply(clientFd, ServerReply::SOLD, sellerDetails);
-                    }
-                    for (int subscriberFd : tickerToSubscribers[ticker]) {
-                        sendReply(subscriberFd, ServerReply::TRADE, tradeDetails);
-                    }
-                }
+            case ClientCommand::BUY: 
+            case ClientCommand::SELL: {
+                placeOrder(clientFd, command, iss);
                 break;
             }
-            case ClientCommand::SELL:
             case ClientCommand::CANCEL:
+                
                 sendReply(clientFd, ServerReply::OK);
                 break;
             case ClientCommand::QUIT:
