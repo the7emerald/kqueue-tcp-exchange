@@ -13,7 +13,8 @@
 
 const char* DEFAULT_HOST = "127.0.0.1";
 const int DEFAULT_PORT = 5000;
-const int MAX_ATTEMPTS = 5;
+const int MAX_ATTEMPTS = 8;
+const useconds_t RETRY_BASE_USEC = 2000;
 
 std::vector<struct sockaddr_in> parseSourceAddrs(const std::string& arg){
     std::vector<struct sockaddr_in> out;
@@ -107,7 +108,7 @@ int main(int argc, char* argv[]){
             close(fd);
             // std::cerr<<"connect failed at connection "<<(i+1)<<std::endl;
             // perror("connect");
-            usleep(1000000); //wait for 1000ms before retrying
+            usleep(RETRY_BASE_USEC * (1 << j));
         }
         if(!connected){
             std::cerr<<"failed to connect after "<<MAX_ATTEMPTS<<" attempts"<<std::endl;
