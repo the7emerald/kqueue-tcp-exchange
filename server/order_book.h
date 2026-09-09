@@ -21,7 +21,7 @@ class Orderbook {
   public:
     std::vector<Trade> addOrder(Order order);
 
-    bool cancelOrder(int orderId);
+    bool cancelOrder(int orderId, const UserId& userId);
 
 };
 

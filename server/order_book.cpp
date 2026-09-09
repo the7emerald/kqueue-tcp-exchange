@@ -33,7 +33,7 @@ std::vector<Trade> Orderbook::addOrder(Order order) {
       Order &frontOrder = resting.front();
       UserId buyer = (side == Side::BUY) ? order.userId : frontOrder.userId;
       UserId seller = (side == Side::SELL) ? order.userId : frontOrder.userId;
-      uint32_t tradeQuantity = 0;
+      int tradeQuantity = 0;
 
       if (order.quantity >= frontOrder.quantity) {
         order.quantity -= frontOrder.quantity;
@@ -64,6 +64,10 @@ std::vector<Trade> Orderbook::addOrder(Order order) {
   return trades;
 }
 
-bool Orderbook::cancelOrder(int orderId) {
+bool Orderbook::cancelOrder(int orderId, const UserId& userId) {
+  auto it = orderLocation.find(orderId);
+  if (it == orderLocation.end() || it->second->userId != userId) {
+    return false;
+  }
   return deleteOrder(orderId);
 }
