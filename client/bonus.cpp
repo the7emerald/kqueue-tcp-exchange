@@ -9,6 +9,7 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <sys/event.h>
+#include <unordered_set>
 
 const char* DEFAULT_HOST = "127.0.0.1";
 const int DEFAULT_PORT = 5000;
@@ -16,9 +17,9 @@ const int MAX_ATTEMPTS = 5;
 
 std::vector<struct sockaddr_in> parseSourceAddrs(const std::string& arg){
     std::vector<struct sockaddr_in> out;
-    int start = 0;
+    size_t start = 0;
     while(start<=arg.size()){
-        int commaAt=arg.find(',',start);
+        size_t commaAt=arg.find(',',start);
         std::string item=arg.substr(start,(commaAt==std::string::npos)?std::string::npos:commaAt-start);
         if(!item.empty()){
             struct sockaddr_in sa{};
