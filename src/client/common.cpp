@@ -71,11 +71,11 @@ int runClient(int sock, const std::string& host, int port,
     std::cout << "Type a line and press Enter to send it (no newline added, "
                  "unless you use '" << NEWLINE_MARKER << "').\n";
     std::cout << "Every '" << NEWLINE_MARKER
-              << "' you type becomes a real newline byte in what's sent, so "
-                 "e.g. \"LOGIN a" << NEWLINE_MARKER << "\" sends a complete "
-                 "message, and \"LOGIN a" << NEWLINE_MARKER
-              << "BUY X 1 1" << NEWLINE_MARKER
-              << "\" sends two complete messages in one go.\n";
+              << "' you type becomes a real newline byte in what's sent, so a "
+                 "line ending in '" << NEWLINE_MARKER
+              << "' sends one complete message, and a line with several '"
+              << NEWLINE_MARKER
+              << "' sends several complete messages in one go.\n";
     std::cout << "Text with no '" << NEWLINE_MARKER
               << "' is sent as-is with no newline, so the server must "
                  "buffer it until more arrives.\n";

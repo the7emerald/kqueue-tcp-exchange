@@ -309,9 +309,12 @@ bool Server::placeOrder(int clientFd, ClientCommand command, std::istringstream&
 
     std::vector<Trade> trades = orderbooks[request->ticker].addOrder(order);
 
-    notifyOrderOwner(order, request->ticker, trades);
-    notifyCounterparties(order, request->ticker, trades);
-    broadcastTrade(request->ticker, totalQuantity(trades), order.price);
+    int filled = totalQuantity(trades);
+    if (filled > 0) {
+        notifyOrderOwner(order, request->ticker, trades);
+        notifyCounterparties(order, request->ticker, trades);
+        broadcastTrade(request->ticker, filled, order.price);
+    }
     return true;
 }
 
@@ -355,6 +358,7 @@ void Server::notifyOrderOwner(const Order& order, Ticker ticker, const std::vect
 
 void Server::notifyCounterparties(const Order& order, Ticker ticker, const std::vector<Trade>& trades) {
     for (const Trade& trade : trades) {
+        if (trade.quantity <= 0) continue;
         std::string detail = formatFill(ticker, trade.quantity, trade.price);
         if (order.side == Side::BUY) {
             notifyUser(trade.seller, ServerReply::SOLD, detail);
