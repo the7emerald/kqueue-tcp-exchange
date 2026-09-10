@@ -15,16 +15,24 @@
 
 ```
 server/run-server            launcher for the Exchange Server
+server/exchange_server       Exchange Server binary (built by make)
 client/run-trader            launcher for the Trader Client
 client/run-market-data       launcher for the Market-Data Client
 client/run-bonus             launcher for the bonus scalability client
+client/trader_client         Trader Client binary (built by make)
+client/market_data_client    Market-Data Client binary (built by make)
+client/bonus_client          bonus scalability client binary (built by make)
 src/server/                  Exchange Server sources
 src/client/                  client sources
 src/experiment.py            provided experiment driver
 src/bonus_measure.sh         helper used for the bonus measurements
 Makefile
+BONUS.md                     bonus setup, measurement procedure and findings
 report.pdf
 ```
+
+Each `run-*` launcher is a small shell script; the binary next to it is what
+actually runs. The launchers are the intended entry points.
 
 ## Build
 
