@@ -12,13 +12,15 @@
 
 bool parsePort(const std::string& text, int& port) {
     try {
-        int port = std::stoi(text);
-        if (port < 1 || port > 65535) throw;
-        return true;
-    } catch (...) {
-        std::cerr << "Invalid port number: " << text << "\n";
-        return false;
-    }
+        size_t consumed = 0;
+        int value = std::stoi(text, &consumed);
+        if (consumed == text.size() && value >= 1 && value <= 65535) {
+            port = value;
+            return true;
+        }
+    } catch (...) {}
+    std::cerr << "Invalid port number: " << text << "\n";
+    return false;
 }
 
 int connectToServer(const std::string& host, int port) {
