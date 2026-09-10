@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: ./bonus_measure.sh <label>       e.g.  ./bonus_measure.sh 10000
 
-SPID=$(pgrep -f 'run-server' | head -1)
+SPID=$(pgrep -f 'exchange_server' | head -1)
 if [ -z "$SPID" ]; then
     echo "server not running"
     exit 1

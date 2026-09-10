@@ -64,8 +64,10 @@ Example:
 ```
 
 Both arguments are optional; omitting them falls back to `127.0.0.1` and port
-`5000`. The launcher `exec`s the server, so the launcher process stays alive for
-as long as the server runs. Stop it with Ctrl-C.
+`5000`. The launcher `exec`s the server, so the launcher process *becomes* the
+server process and stays alive for as long as the server runs. Because of that
+the running process is named `exchange_server`, which is what `pkill`/`pgrep`
+should match. Stop it with Ctrl-C.
 
 ### Trader Client
 
@@ -163,7 +165,7 @@ chmod +x src/bonus_measure.sh
 Pane 1 — server:
 
 ```sh
-pkill -f run-server
+pkill -f exchange_server
 ./server/run-server 127.0.0.1 5000 > /tmp/server.log 2>&1 &
 ```
 
