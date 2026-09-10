@@ -1,19 +1,19 @@
-CXX = g++
+CXX = c++
 CXXFLAGS = -std=c++17 -Wall -Wextra -pedantic
 
 # Source files
-SERVER_SRC = server/main.cpp server/event_loop.cpp server/server.cpp server/protocol.cpp server/parser.cpp server/order_book.cpp
-CLIENT_COMMON_SRC = client/common.cpp
-CLIENT_COMMON_HDR = client/common.h
-TRADER_SRC = client/trader.cpp $(CLIENT_COMMON_SRC)
-MARKET_DATA_SRC = client/market_data.cpp $(CLIENT_COMMON_SRC)
-BONUS_SRC = client/bonus.cpp
+SERVER_SRC = src/server/main.cpp src/server/event_loop.cpp src/server/server.cpp src/server/protocol.cpp src/server/parser.cpp src/server/order_book.cpp
+CLIENT_COMMON_SRC = src/client/common.cpp
+CLIENT_COMMON_HDR = src/client/common.h
+TRADER_SRC = src/client/trader.cpp $(CLIENT_COMMON_SRC)
+MARKET_DATA_SRC = src/client/market_data.cpp $(CLIENT_COMMON_SRC)
+BONUS_SRC = src/client/bonus.cpp
 
 # Executable paths
-SERVER_BIN = server/run-server
-TRADER_BIN = client/run-trader
-MARKET_DATA_BIN = client/run-market-data
-BONUS_BIN = client/run-bonus
+SERVER_BIN = server/exchange_server
+TRADER_BIN = client/trader_client
+MARKET_DATA_BIN = client/market_data_client
+BONUS_BIN = client/bonus_client
 
 .PHONY: all server trader market-data bonus clean
 
@@ -22,21 +22,25 @@ all: server trader market-data bonus
 server: $(SERVER_BIN)
 
 $(SERVER_BIN): $(SERVER_SRC)
+	@mkdir -p server
 	$(CXX) $(CXXFLAGS) $(SERVER_SRC) -o $(SERVER_BIN)
 
 trader: $(TRADER_BIN)
 
 $(TRADER_BIN): $(TRADER_SRC) $(CLIENT_COMMON_HDR)
+	@mkdir -p client
 	$(CXX) $(CXXFLAGS) $(TRADER_SRC) -o $(TRADER_BIN)
 
 market-data: $(MARKET_DATA_BIN)
 
 $(MARKET_DATA_BIN): $(MARKET_DATA_SRC) $(CLIENT_COMMON_HDR)
+	@mkdir -p client
 	$(CXX) $(CXXFLAGS) $(MARKET_DATA_SRC) -o $(MARKET_DATA_BIN)
 
 bonus: $(BONUS_BIN)
 
 $(BONUS_BIN): $(BONUS_SRC)
+	@mkdir -p client
 	$(CXX) $(CXXFLAGS) $(BONUS_SRC) -o $(BONUS_BIN)
 
 clean:

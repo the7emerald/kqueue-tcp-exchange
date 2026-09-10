@@ -1,7 +1,7 @@
-client/run-market-data
-client/run-trader
-server/run-server
-client/run-bonus
+client/market_data_client
+client/trader_client
+server/exchange_server
+client/bonus_client
 token
 
 *.pdf
