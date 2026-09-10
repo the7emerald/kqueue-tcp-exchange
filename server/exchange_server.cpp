@@ -57,10 +57,12 @@ struct ClientState {
     ClientRole role = ClientRole::UNKNOWN;
     std::string username; 
     std::string buffer;
+    std::string outBuffer;
 };
 
 class Server {
 private:
+    const size_t MAX_OUT_BUFFER_BYTES = 1 * 1024 * 1024;
     Parser parser;
 
     std::unordered_map<int,ClientState> fdToClientState;
@@ -70,13 +72,50 @@ private:
     
     int nextOrderId = 0;
 
+    void cropOutBuffer(int clientFd, ClientState& state) {
+        size_t cutoff = state.outBuffer.rfind('\n', MAX_OUT_BUFFER_BYTES - 1);
+        size_t keep = (cutoff == std::string::npos) ? 0 : cutoff + 1;
+        size_t droppedBytes = state.outBuffer.size() - keep;
+
+        state.outBuffer.erase(keep);
+        std::cout << "Client " << clientFd << " is slow: dropped " << droppedBytes<<std::endl;
+    }
+
+    void queueSend(int clientFd, const std::string& data) {
+        auto it = fdToClientState.find(clientFd);
+        if (it == fdToClientState.end()) {
+            return;
+        }
+        ClientState& state = it->second;
+
+        if (state.outBuffer.empty()) {
+            ssize_t sent = send(clientFd, data.data(), data.size(), MSG_DONTWAIT);
+            if (sent == static_cast<ssize_t>(data.size())) {
+                return;
+            }
+            if (sent < 0) {
+                if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                    return; //genuine connection issue -- exit karo
+                }
+                sent = 0; //sent buffer types issue
+            }
+            state.outBuffer.append(data, static_cast<size_t>(sent), std::string::npos);
+        } else {
+            state.outBuffer += data;
+        }
+
+        if (state.outBuffer.size() > MAX_OUT_BUFFER_BYTES) {
+            cropOutBuffer(clientFd, state);
+        }
+    }
+
     void sendReply(int clientFd, ServerReply reply, const std::string& detail = "") {
         std::string line = toString(reply);
         if (!detail.empty()) {
             line += " " + detail;
         }
         line += "\n";
-        send(clientFd, line.c_str(), line.size(), 0);
+        queueSend(clientFd, line);
     }
 
     void notifyUser(const UserId& userId, ServerReply reply, const std::string& detail) {
@@ -320,6 +359,28 @@ public:
         it->second.buffer.append(data, length);
     }
 
+    bool hasPendingOutput(int clientFd) const {
+        auto it = fdToClientState.find(clientFd);
+        return it != fdToClientState.end() && !it->second.outBuffer.empty();
+    }
+
+    void flushOutput(int clientFd) {
+        auto it = fdToClientState.find(clientFd);
+        if (it == fdToClientState.end()) {
+            return;
+        }
+        ClientState& state = it->second;
+        if (state.outBuffer.empty()) {
+            return;
+        }
+
+        ssize_t sent = send(clientFd, state.outBuffer.data(), state.outBuffer.size(), MSG_DONTWAIT);
+        if (sent < 0) {
+            return;
+        }
+        state.outBuffer.erase(0, static_cast<size_t>(sent));
+    }
+
     std::vector<int> processBuffers() {
         std::vector<int> quittingClients;
 
@@ -456,6 +517,7 @@ int main(int argc, char* argv[]) {
 
     Server server;
     std::unordered_set<int> clientFds;
+    std::unordered_set<int> writeRegisteredFds;
     std::vector<struct kevent> eventList(64);
 
     while (true) {
@@ -471,6 +533,10 @@ int main(int argc, char* argv[]) {
 
         for (int n = 0; n < ready; ++n) {
             int fd = static_cast<int>(eventList[n].ident);
+            if (eventList[n].filter == EVFILT_WRITE) {
+                server.flushOutput(fd);
+                continue;
+            }
 
             //new client
             if (fd == serverFd) {
@@ -522,22 +588,41 @@ int main(int argc, char* argv[]) {
                 server.removeClient(clientFd);
                 close(clientFd);
                 clientFds.erase(clientFd);
+                writeRegisteredFds.erase(clientFd);
                 continue;
             }
-            std::cout << "recv() on fd " << clientFd << ": " << bytes
-                      << " bytes: [" << std::string(buffer, bytes) << "]\n";
+            std::cout << "recv() on fd " << clientFd << ": " << bytes << " bytes: [" << std::string(buffer, bytes) << "]\n";
 
             server.appendData(clientFd, buffer, static_cast<size_t>(bytes));
         }
 
-        // Run every message that is now complete, then close out whoever quit.
-        // Closing the socket also drops it from the kqueue.
         for (int clientFd : server.processBuffers()) {
-            std::cout << "Client quit (fd "
-                      << clientFd << ")\n";
+            std::cout << "Client quit (fd " << clientFd << ")\n";
             shutdown(clientFd, SHUT_RDWR);
             close(clientFd);
             clientFds.erase(clientFd);
+            writeRegisteredFds.erase(clientFd);
+        }
+
+        for (int clientFd : clientFds) {
+            bool pending = server.hasPendingOutput(clientFd);
+            bool registered = writeRegisteredFds.count(clientFd) > 0;
+            if (pending == registered) {
+                continue;
+            }
+
+            struct kevent writeChange{};
+            EV_SET(&writeChange, clientFd, EVFILT_WRITE,
+                   pending ? EV_ADD : EV_DELETE, 0, 0, nullptr);
+            if (kevent(kq, &writeChange, 1, nullptr, 0, nullptr) < 0) {
+                perror("kevent (write filter)");
+                continue;
+            }
+            if (pending) {
+                writeRegisteredFds.insert(clientFd);
+            } else {
+                writeRegisteredFds.erase(clientFd);
+            }
         }
     }
 
