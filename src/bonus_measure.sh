@@ -1,9 +1,15 @@
 #!/bin/sh
 # Usage: ./bonus_measure.sh <label>       e.g.  ./bonus_measure.sh 10000
 
-SPID=$(pgrep -f 'exchange_server' | head -1)
+# Identify the server by the socket it is listening on rather than by process
+# name: the run-* launcher exec()s the real binary, so the name on the command
+# line is not what you typed, and it changes whenever the binary is renamed.
+SPID=$(sockstat -4 -l | awk '$6 ~ /[:.]5000$/ {print $3; exit}')
 if [ -z "$SPID" ]; then
-    echo "server not running"
+    SPID=$(pgrep -f 'exchange_server' | head -1)
+fi
+if [ -z "$SPID" ]; then
+    echo "server not running (nothing listening on port 5000)"
     exit 1
 fi
 
