@@ -88,7 +88,14 @@ private:
     }
     
     bool isValidUsername(const std::string& username) {
-        return !username.empty() && usernameToFd.find(username) == usernameToFd.end();
+        bool isValid = true;
+        for (char c : username) {
+            if (!std::isalnum(c) && c != '_') {
+                isValid = false;
+                break;
+            }
+        }
+        return isValid && !username.empty() && usernameToFd.find(username) == usernameToFd.end();
     }
 
     bool subscribe(int clientFd, std::istringstream& iss) {
