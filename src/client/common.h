@@ -9,5 +9,7 @@ bool parsePort(const std::string& text, int& port);
 
 int connectToServer(const std::string& host, int port);
 
+bool isAllowedCommand(const std::string& command);
+
 int runClient(int sock, const std::string& host, int port,
               const std::string& initialMessage);

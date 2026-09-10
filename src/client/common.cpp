@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <sstream>
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -134,8 +135,15 @@ int runClient(int sock, const std::string& host, int port,
                     std::string line = input_buffer.substr(0, line_end);
                     input_buffer.erase(0, line_end + 1);
 
-                    // Each line typed is one protocol message, so it goes out
-                    // with the newline delimiter the protocol expects.
+                    std::istringstream iss(line);
+                    std::string command;
+                    iss >> command;
+                    if (!command.empty() && !isAllowedCommand(command)) {
+                        std::cout << "Refusing to send unsupported command: "
+                                  << command << "\n";
+                        continue;
+                    }
+
                     std::string to_send = line + "\n";
 
                     std::cout << "Sending " << to_send.size() << " bytes: "

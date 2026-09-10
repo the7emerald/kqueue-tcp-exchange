@@ -3,6 +3,11 @@
 #include <iostream>
 #include <string>
 
+bool isAllowedCommand(const std::string& command) {
+    return command == "SUBSCRIBE" || command == "UNSUBSCRIBE" ||
+           command == "QUIT";
+}
+
 int main(int argc, char* argv[]) {
     if (argc > 4) {
         std::cerr << "Usage: " << argv[0] << " [host] [port] [instrument]\n";
