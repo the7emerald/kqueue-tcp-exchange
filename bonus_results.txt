@@ -1,0 +1,160 @@
+=================== 10000 ===================
+time               : 00:26:05
+server conns       : 10000
+server RSS (KB)    : 5300
+server VSZ (KB)    : 15480
+server CPU (%)     : 0.0
+server open fds    : 10009
+system open fds    : 20091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6186/1689/7875 mbufs in use (current/cache/total)
+2049/999/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 20000 ===================
+time               : 00:27:54
+server conns       : 20000
+server RSS (KB)    : 6820
+server VSZ (KB)    : 18040
+server CPU (%)     : 0.6
+server open fds    : 20009
+system open fds    : 40091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6186/1689/7875 mbufs in use (current/cache/total)
+2050/998/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 20000 ===================
+time               : 00:28:02
+server conns       : 20000
+server RSS (KB)    : 6820
+server VSZ (KB)    : 18040
+server CPU (%)     : 0.2
+server open fds    : 20009
+system open fds    : 40091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6188/1687/7875 mbufs in use (current/cache/total)
+2050/998/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 20000 ===================
+time               : 00:28:06
+server conns       : 20000
+server RSS (KB)    : 6820
+server VSZ (KB)    : 18040
+server CPU (%)     : 0.0
+server open fds    : 20009
+system open fds    : 40091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6188/1687/7875 mbufs in use (current/cache/total)
+2050/998/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 30000 ===================
+time               : 00:28:53
+server conns       : 30000
+server RSS (KB)    : 8660
+server VSZ (KB)    : 21112
+server CPU (%)     : 0.0
+server open fds    : 30009
+system open fds    : 60091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6187/1688/7875 mbufs in use (current/cache/total)
+2050/998/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 40000 ===================
+time               : 00:29:26
+server conns       : 40000
+server RSS (KB)    : 10084
+server VSZ (KB)    : 21112
+server CPU (%)     : 2.5
+server open fds    : 40009
+system open fds    : 80091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6186/1689/7875 mbufs in use (current/cache/total)
+2049/999/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 40000 ===================
+time               : 00:29:42
+server conns       : 40000
+server RSS (KB)    : 10084
+server VSZ (KB)    : 21112
+server CPU (%)     : 0.0
+server open fds    : 40009
+system open fds    : 80091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6186/1689/7875 mbufs in use (current/cache/total)
+2049/999/3048/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 50000 ===================
+time               : 00:30:38
+server conns       : 50000
+server RSS (KB)    : 11512
+server VSZ (KB)    : 24696
+server CPU (%)     : 0.0
+server open fds    : 50009
+system open fds    : 100091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6188/1687/7875 mbufs in use (current/cache/total)
+2050/1252/3302/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 60000 ===================
+time               : 00:32:48
+server conns       : 60000
+server RSS (KB)    : 13760
+server VSZ (KB)    : 24696
+server CPU (%)     : 0.0
+server open fds    : 60009
+system open fds    : 120091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6187/1688/7875 mbufs in use (current/cache/total)
+2050/1252/3302/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
+=================== 70000 ===================
+time               : 00:35:58
+server conns       : 70000
+server RSS (KB)    : 15184
+server VSZ (KB)    : 28792
+server CPU (%)     : 0.0
+server open fds    : 70009
+system open fds    : 140091 / 500000
+maxsockbuf (bytes) : 2097152
+socket buffers     :
+6187/1688/7875 mbufs in use (current/cache/total)
+2050/1252/3302/400000 mbuf clusters in use (current/cache/total/max)
+0/0/0 requests for mbufs denied (mbufs/clusters/mbuf+clusters)
+0/0/0 requests for jumbo clusters denied (4k/9k/16k)
+0 requests for sfbufs denied
+
