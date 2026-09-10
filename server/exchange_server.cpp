@@ -69,7 +69,8 @@ private:
     std::unordered_map<UserId, int> usernameToFd;
     std::unordered_map<Ticker, std::unordered_set<int>> tickerToSubscribers;
     std::vector<Orderbook> orderbooks;
-    
+    std::vector<int> activeFds;
+
     int nextOrderId = 0;
 
     void cropOutBuffer(int clientFd, ClientState& state) {
@@ -87,6 +88,7 @@ private:
             return;
         }
         ClientState& state = it->second;
+        activeFds.push_back(clientFd);
 
         if (state.outBuffer.empty()) {
             ssize_t sent = send(clientFd, data.data(), data.size(), MSG_DONTWAIT);
@@ -381,12 +383,28 @@ public:
         state.outBuffer.erase(0, static_cast<size_t>(sent));
     }
 
+    void markActive(int clientFd) {
+        activeFds.push_back(clientFd);
+    }
+
+    void clearActiveFds() {
+        activeFds.clear();
+    }
+
+    const std::vector<int>& getActiveFds() const {
+        return activeFds;
+    }
+
     std::vector<int> processBuffers() {
         std::vector<int> quittingClients;
+        std::vector<int> toProcess = activeFds;
 
-        for (auto& pair : fdToClientState) {
-            int clientFd = pair.first;
-            std::string& buffer = pair.second.buffer;
+        for (int clientFd : toProcess) {
+            auto it = fdToClientState.find(clientFd);
+            if (it == fdToClientState.end()) {
+                continue;
+            }
+            std::string& buffer = it->second.buffer;
 
             while (true) {
                 size_t msgEnd = buffer.find('\n');
@@ -518,7 +536,7 @@ int main(int argc, char* argv[]) {
     Server server;
     std::unordered_set<int> clientFds;
     std::unordered_set<int> writeRegisteredFds;
-    std::vector<struct kevent> eventList(64);
+    std::vector<struct kevent> eventList(1024);
 
     while (true) {
         int ready = kevent(kq, nullptr, 0, eventList.data(), static_cast<int>(eventList.size()), nullptr);
@@ -531,10 +549,13 @@ int main(int argc, char* argv[]) {
             break;
         }
 
+        server.clearActiveFds();
+
         for (int n = 0; n < ready; ++n) {
             int fd = static_cast<int>(eventList[n].ident);
             if (eventList[n].filter == EVFILT_WRITE) {
                 server.flushOutput(fd);
+                server.markActive(fd);
                 continue;
             }
 
@@ -594,6 +615,7 @@ int main(int argc, char* argv[]) {
             std::cout << "recv() on fd " << clientFd << ": " << bytes << " bytes: [" << std::string(buffer, bytes) << "]\n";
 
             server.appendData(clientFd, buffer, static_cast<size_t>(bytes));
+            server.markActive(clientFd);
         }
 
         for (int clientFd : server.processBuffers()) {
@@ -604,7 +626,10 @@ int main(int argc, char* argv[]) {
             writeRegisteredFds.erase(clientFd);
         }
 
-        for (int clientFd : clientFds) {
+        for (int clientFd : server.getActiveFds()) {
+            if (clientFds.count(clientFd) == 0) {
+                continue; //already closed this
+            }
             bool pending = server.hasPendingOutput(clientFd);
             bool registered = writeRegisteredFds.count(clientFd) > 0;
             if (pending == registered) {
