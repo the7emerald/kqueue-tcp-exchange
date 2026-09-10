@@ -12,12 +12,8 @@
 
 bool parsePort(const std::string& text, int& port) {
     try {
-        size_t consumed = 0;
-        int value = std::stoi(text, &consumed);
-        if (consumed != text.size() || value < 1 || value > 65535) {
-            throw std::invalid_argument("range");
-        }
-        port = value;
+        int port = std::stoi(text);
+        if (port < 1 || port > 65535) throw;
         return true;
     } catch (...) {
         std::cerr << "Invalid port number: " << text << "\n";
@@ -93,8 +89,6 @@ int runClient(int sock, const std::string& host, int port,
         }
     }
 
-    // Multiplex stdin (what we type) and the socket (what the server sends
-    // back) on one thread with poll(), so neither blocks the other.
     struct pollfd fds[2];
     fds[0].fd = STDIN_FILENO;
     fds[0].events = POLLIN;
@@ -102,7 +96,7 @@ int runClient(int sock, const std::string& host, int port,
     fds[1].events = POLLIN;
 
     bool running = true;
-    std::string input_buffer;  // typed text not yet split into a full line
+    std::string input_buffer;
 
     while (running) {
         int ready = poll(fds, 2, -1);
@@ -112,7 +106,6 @@ int runClient(int sock, const std::string& host, int port,
             break;
         }
 
-        // Server sent us something.
         if (fds[1].revents & POLLIN) {
             char buffer[1024];
             ssize_t bytes = recv(sock, buffer, sizeof(buffer) - 1, 0);
@@ -134,10 +127,6 @@ int runClient(int sock, const std::string& host, int port,
             }
         }
 
-        // We typed something. Read raw bytes ourselves (rather than through
-        // std::cin) so what poll() sees ready on the fd and what we actually
-        // consume stay in lockstep - std::cin can silently buffer ahead of
-        // what poll() knows about, which leaves later lines stuck unread.
         if (fds[0].revents & POLLIN) {
             char chunk[1024];
             ssize_t bytes = read(STDIN_FILENO, chunk, sizeof(chunk));
@@ -153,7 +142,6 @@ int runClient(int sock, const std::string& host, int port,
                     std::string line = input_buffer.substr(0, line_end);
                     input_buffer.erase(0, line_end + 1);
 
-                    // Turn every '@' into a real newline byte.
                     std::string to_send = line;
                     for (char& c : to_send) {
                         if (c == NEWLINE_MARKER) {
