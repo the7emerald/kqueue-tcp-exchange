@@ -9,7 +9,7 @@ fi
 
 echo "=================== $1 ==================="
 echo "time               : $(date +%T)"
-echo "established conns  : $(netstat -an -p tcp | grep -c ESTABLISHED)"
+echo "server conns       : $(netstat -an -p tcp | grep ESTABLISHED | awk '$4 ~ /\.5000$/' | wc -l | tr -d ' ')"
 echo "server RSS (KB)    : $(ps -o rss= -p $SPID | tr -d ' ')"
 echo "server VSZ (KB)    : $(ps -o vsz= -p $SPID | tr -d ' ')"
 echo "server CPU (%)     : $(ps -o %cpu= -p $SPID | tr -d ' ')"

@@ -8,6 +8,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#include <cstring>
 #include <sys/event.h>
 #include <unordered_set>
 
@@ -85,18 +86,20 @@ int main(int argc, char* argv[]){
     int srcInd=0;
     for(int i=0;i<cnt;i++){
         bool connected=false;
-        for(int j=0;j<MAX_ATTEMPTS;j++){ //try to bind 
+        std::string failedCall="none";
+        int failedErrno=0;
+        for(int j=0;j<MAX_ATTEMPTS;j++){ //try to bind
             int fd= socket(AF_INET,SOCK_STREAM,0);
             if(fd<0){
-                // std::cerr<<"socket failed at connection "<<(i+1)<<std::endl;
-                // perror("socket");
+                failedCall="socket";
+                failedErrno=errno;
                 continue;
             }
             struct sockaddr_in src=srcAddrs[srcInd];
             srcInd=(srcInd+1)%srcAddrs.size();
             if(bind(fd,reinterpret_cast<struct sockaddr*>(&src),sizeof(src))<0){
-                // std::cerr<<"bind failed at connection "<<(i+1)<<std::endl;
-                // perror("bind");
+                failedCall="bind";
+                failedErrno=errno;
                 close(fd);
                 continue;
             }
@@ -105,13 +108,14 @@ int main(int argc, char* argv[]){
                 connected=true;
                 break;
             }
+            failedCall="connect";
+            failedErrno=errno;
             close(fd);
-            // std::cerr<<"connect failed at connection "<<(i+1)<<std::endl;
-            // perror("connect");
             usleep(RETRY_BASE_USEC * (1 << j));
         }
         if(!connected){
-            std::cerr<<"failed to connect after "<<MAX_ATTEMPTS<<" attempts"<<std::endl;
+            std::cerr<<"failed after "<<MAX_ATTEMPTS<<" attempts at connection "<<(i+1)
+                     <<": "<<failedCall<<": "<<std::strerror(failedErrno)<<std::endl;
             break;
         }
     }
