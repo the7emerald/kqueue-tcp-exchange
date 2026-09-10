@@ -68,17 +68,7 @@ static bool sendAll(int sock, const std::string& data) {
 int runClient(int sock, const std::string& host, int port,
               const std::string& initialMessage) {
     std::cout << "Connected to exchange server at " << host << ":" << port << "\n";
-    std::cout << "Type a line and press Enter to send it (no newline added, "
-                 "unless you use '" << NEWLINE_MARKER << "').\n";
-    std::cout << "Every '" << NEWLINE_MARKER
-              << "' you type becomes a real newline byte in what's sent, so a "
-                 "line ending in '" << NEWLINE_MARKER
-              << "' sends one complete message, and a line with several '"
-              << NEWLINE_MARKER
-              << "' sends several complete messages in one go.\n";
-    std::cout << "Text with no '" << NEWLINE_MARKER
-              << "' is sent as-is with no newline, so the server must "
-                 "buffer it until more arrives.\n";
+    std::cout << "Type a command and press Enter to send it.\n";
     std::cout << "Press Ctrl-D to quit.\n\n";
 
     if (!initialMessage.empty()) {
@@ -144,15 +134,12 @@ int runClient(int sock, const std::string& host, int port,
                     std::string line = input_buffer.substr(0, line_end);
                     input_buffer.erase(0, line_end + 1);
 
-                    std::string to_send = line;
-                    for (char& c : to_send) {
-                        if (c == NEWLINE_MARKER) {
-                            c = '\n';
-                        }
-                    }
+                    // Each line typed is one protocol message, so it goes out
+                    // with the newline delimiter the protocol expects.
+                    std::string to_send = line + "\n";
 
                     std::cout << "Sending " << to_send.size() << " bytes: "
-                              << to_send << "\n";
+                              << to_send;
 
                     if (!sendAll(sock, to_send)) {
                         running = false;

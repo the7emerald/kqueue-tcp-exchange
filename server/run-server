@@ -1,2 +1,6 @@
 #!/bin/sh
-exec "$(dirname "$0")/exchange_server" "$@"
+# Build if needed, then hand the process over to the real program.
+# Build chatter goes to stderr so it never mixes into the program's output.
+DIR=$(dirname "$0")
+make -C "$DIR/.." server >&2 || [ -x "$DIR/exchange_server" ] || exit 1
+exec "$DIR/exchange_server" "$@"

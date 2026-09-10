@@ -1,2 +1,6 @@
 #!/bin/sh
-exec "$(dirname "$0")/market_data_client" "$@"
+# Build if needed, then hand the process over to the real program.
+# Build chatter goes to stderr so it never mixes into the program's output.
+DIR=$(dirname "$0")
+make -C "$DIR/.." market-data >&2 || [ -x "$DIR/market_data_client" ] || exit 1
+exec "$DIR/market_data_client" "$@"

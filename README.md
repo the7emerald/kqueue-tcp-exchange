@@ -44,7 +44,10 @@ make bonus
 make clean
 ```
 
-`make` must be run before the launchers are used
+Running `make` by hand is optional: each `run-*` launcher first runs `make` for
+its own target (build output goes to stderr) and then `exec`s the binary, so a
+launcher works on a freshly unpacked tree. If `make` is unavailable but the
+binary is already built, the launcher still starts it.
 
 ## Running
 
@@ -96,20 +99,10 @@ connect, then prints every `TRADE` notification it receives. Further
 `SUBSCRIBE` / `UNSUBSCRIBE` / `QUIT` commands can be typed on stdin. Supported
 instruments are `JNST` and `IMCT`.
 
-### Typing raw messages in the clients
+### Typing commands in the clients
 
-Both clients send exactly what you type, with **no** trailing newline added.
-This is deliberate, so partial messages and message batching can be exercised by
-hand:
-
-- every `@` you type is converted to a real newline byte in what is sent, so a
-  line ending in `@` sends one complete protocol message;
-- a line containing several `@` sends several complete messages in a single
-  `send()`;
-- a line with no `@` is sent as-is with no terminator, leaving the server to
-  buffer it until the rest arrives.
-
-Ctrl-D closes the connection.
+In both clients, each line you type is sent as one protocol message, terminated
+with the newline delimiter. Ctrl-D closes the connection.
 
 ## Configuration
 
@@ -161,7 +154,7 @@ ulimit -n                       # expect >= 200000
 
 ### Taking a data point
 
-Build first (`make`), and make the helper executable:
+Make the helper executable:
 
 ```sh
 chmod +x src/bonus_measure.sh
