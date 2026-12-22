@@ -3,6 +3,7 @@ CXXFLAGS = -std=c++17 -Wall -Wextra -pedantic
 
 # Source files
 SERVER_SRC = src/server/main.cpp src/server/event_loop.cpp src/server/server.cpp src/server/protocol.cpp src/server/parser.cpp src/server/order_book.cpp
+SERVER_HDR = $(wildcard src/server/*.h)
 CLIENT_COMMON_SRC = src/client/common.cpp
 CLIENT_COMMON_HDR = src/client/common.h
 TRADER_SRC = src/client/trader.cpp $(CLIENT_COMMON_SRC)
@@ -21,7 +22,7 @@ all: server trader market-data bonus
 
 server: $(SERVER_BIN)
 
-$(SERVER_BIN): $(SERVER_SRC)
+$(SERVER_BIN): $(SERVER_SRC) $(SERVER_HDR)
 	@mkdir -p server
 	$(CXX) $(CXXFLAGS) $(SERVER_SRC) -o $(SERVER_BIN)
 

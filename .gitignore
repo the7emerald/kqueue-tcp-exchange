@@ -1,7 +1,30 @@
-client/market_data_client
-client/trader_client
-server/exchange_server
-client/bonus_client
-token
+# Generated executables
+/client/market_data_client
+/client/trader_client
+/client/bonus_client
+/server/exchange_server
+*.o
 
-*.pdf
+# Local report sources and TeX build products; docs/report.pdf is published.
+*.tex
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# Local credentials, editor state, and Python caches
+token
+.env
+.env.*
+*.pem
+*.key
+.aws/
+.agents/
+.codex/
+.vscode/
+.idea/
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/

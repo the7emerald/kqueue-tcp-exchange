@@ -3,23 +3,24 @@
 """
 experiment.py
 
-Experiment harness for The Socket Exchange assignment.
+Experiment harness for the TCP exchange server.
 
 Usage:
-    python3 experiment.py <experiment_number>
+    python3 tools/experiment.py <experiment_number>
 
-The harness always runs the student's Exchange Server through:
+The harness always runs the Exchange Server through:
     ./server/run-server <host> <port>
 
 Experiments use controlled TCP clients created by this harness so that the
 experimental conditions do not depend on the programming language or UI of
-the student's clients.
+the interactive clients.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 import signal
 import socket
 import struct
@@ -37,7 +38,7 @@ from typing import Optional
 HOST = "127.0.0.1"
 PORT = 5000
 
-SERVER_LAUNCHER = "./server/run-server"
+SERVER_LAUNCHER = str(Path(__file__).resolve().parents[1] / "server" / "run-server")
 
 SERVER_START_TIMEOUT = 5.0
 SERVER_START_POLL_INTERVAL = 0.10
@@ -136,7 +137,7 @@ def check_launcher(path: str) -> None:
 
 
 def start_server() -> ManagedProcess:
-    """Start the student's Exchange Server."""
+    """Start the Exchange Server."""
     check_launcher(SERVER_LAUNCHER)
 
     return start_process(
@@ -255,7 +256,7 @@ def recv_line(
     Receive one newline-terminated application message.
 
     This helper belongs to the harness only and does not prescribe the
-    students' implementation strategy.
+    server implementation strategy.
     """
     previous_timeout = sock.gettimeout()
     sock.settimeout(timeout)
@@ -364,7 +365,7 @@ def submit_buy_sell_pair(
     """
     Submit a matching pair of orders.
 
-    The exact matching rule is part of the assignment protocol:
+    The exact matching rule is part of the exchange protocol:
     same instrument + opposite side + identical price.
     """
     send_text(
@@ -697,7 +698,7 @@ def experiment_7() -> None:
         - slow client deliberately does not read its receive socket.
 
     Two Trader Clients repeatedly submit matching BUY/SELL pairs to generate
-    real trades through the assignment protocol.
+    real trades through the exchange protocol.
     """
     server = begin_experiment(
         7,
@@ -802,7 +803,7 @@ def experiment_8() -> None:
     server is actively communicating with it.
 
     The helper process is then killed unexpectedly. A separate Market-Data
-    connection remains active so that students can compare the two TCP
+    connection remains active to compare the two TCP
     connections.
     """
     server = begin_experiment(
@@ -1001,7 +1002,7 @@ EXPERIMENTS = {
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Run experiments for The Socket Exchange assignment."
+            "Run experiments for the TCP exchange server."
         )
     )
 

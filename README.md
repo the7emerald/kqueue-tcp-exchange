@@ -1,200 +1,128 @@
-# COL334 Assignment 2 
+# Event-Driven TCP Exchange Server
 
-## Language and toolchain
+A C++17 exchange simulation built around a single-threaded `kqueue()` event
+loop. Trader clients submit and cancel orders; market-data clients subscribe
+to trade notifications. Developed by Harit Mangal and Ishir Gupta for IIT Delhi's
+COL334 computer networks course.
 
-- **Language:** C++17.
-- **Compiler:** any C++17 compiler reachable as `c++` (the Makefile uses
-  `CXX = c++`; override with e.g. `make CXX=g++`). Developed and tested with
-  Clang on FreeBSD.
-- **Platform:** the Exchange Server and the bonus client use `kqueue(2)`, so
-  they build and run on **FreeBSD/macOS**. The Trader and Market-Data clients
-  use `poll(2)` and build on any POSIX system.
-- No external libraries; only the C++ standard library and POSIX sockets.
+The server reconstructs newline-delimited messages from TCP byte streams and
+uses per-client outbound buffers with nonblocking sends. Shared exchange state
+is handled in one event loop, without locks.
 
-## Directory layout
+## Requirements and setup
 
-```
-server/run-server            launcher for the Exchange Server
-server/exchange_server       Exchange Server binary (built by make)
-client/run-trader            launcher for the Trader Client
-client/run-market-data       launcher for the Market-Data Client
-client/run-bonus             launcher for the bonus scalability client
-client/trader_client         Trader Client binary (built by make)
-client/market_data_client    Market-Data Client binary (built by make)
-client/bonus_client          bonus scalability client binary (built by make)
-src/server/                  Exchange Server sources
-src/client/                  client sources
-src/experiment.py            provided experiment driver
-src/bonus_measure.sh         helper used for the bonus measurements
-Makefile
-BONUS.md                     bonus setup, measurement procedure and findings
-report.pdf
-```
-
-Each `run-*` launcher is a small shell script; the binary next to it is what
-actually runs. The launchers are the intended entry points.
-
-## Build
-
-From the root of the submission:
+- **FreeBSD or macOS** for the server and connection-load client (`kqueue`,
+  `<sys/event.h>`).
+- A C++17 compiler and Make. No external C++ libraries are required.
+- Python 3.9+ for the experiment harness.
+- The interactive trader and market-data clients also build on Linux/POSIX
+  systems using `poll()`; the complete project does not build natively on Linux.
 
 ```sh
-make   
+git clone https://github.com/the7emerald/kqueue-tcp-exchange.git
+cd kqueue-tcp-exchange
+make
 ```
 
-Individual targets:
+Individual targets are `make server`, `make trader`, `make market-data`, and
+`make bonus`. Override the compiler with `make CXX=clang++`; remove binaries
+with `make clean`. Run `make trader market-data` for the Linux-compatible clients.
 
-```sh
-make server
-make trader
-make market-data
-make bonus
-make clean
-```
+The `run-*` scripts build their target before launching it. If building fails,
+they can fall back to an existing executable. Use an explicit successful `make`
+when checking that a binary reflects current sources.
 
-Running `make` by hand is optional: each `run-*` launcher first runs `make` for
-its own target (build output goes to stderr) and then `exec`s the binary, so a
-launcher works on a freshly unpacked tree. If `make` is unavailable but the
-binary is already built, the launcher still starts it.
+## Usage
 
-## Running
-
-### Exchange Server
-
-```sh
-./server/run-server <host> <port>
-```
-
-Example:
+Run the server, a subscriber, and two traders in separate terminals:
 
 ```sh
 ./server/run-server 127.0.0.1 5000
-```
-
-Both arguments are optional; omitting them falls back to `127.0.0.1` and port
-`5000`. The launcher `exec`s the server, so the launcher process *becomes* the
-server process and stays alive for as long as the server runs. Because of that
-the running process is named `exchange_server`, which is what `pkill`/`pgrep`
-should match. Stop it with Ctrl-C.
-
-### Trader Client
-
-```sh
-./client/run-trader <host> <port> <username>
-```
-
-Example:
-
-```sh
-./client/run-trader 127.0.0.1 5000 alice
-```
-
-If a username is given, the client sends `LOGIN <username>\n` on connect.
-Afterwards it reads commands (`BUY`, `SELL`, `CANCEL`, `QUIT`) from stdin.
-
-### Market-Data Client
-
-```sh
-./client/run-market-data <host> <port> <instrument>
-```
-
-Example:
-
-```sh
 ./client/run-market-data 127.0.0.1 5000 JNST
+./client/run-trader 127.0.0.1 5000 alice
+./client/run-trader 127.0.0.1 5000 bob
 ```
 
-If an instrument is given, the client sends `SUBSCRIBE <instrument>\n` on
-connect, then prints every `TRADE` notification it receives. Further
-`SUBSCRIBE` / `UNSUBSCRIBE` / `QUIT` commands can be typed on stdin. Supported
-instruments are `JNST` and `IMCT`.
+In Alice's terminal, enter `BUY JNST 10 238`. In Bob's terminal, enter
+`SELL JNST 10 238`. The traders receive fill notifications and the subscriber
+receives `TRADE JNST 10 238`. Each command must end with a newline. Stop the
+server with Ctrl-C; send `QUIT` to close a client connection.
 
-### Typing commands in the clients
+All programs default to IPv4 address `127.0.0.1` and port `5000`. The trader's
+optional third argument sends `LOGIN` on connection; the market-data client's
+optional third argument sends `SUBSCRIBE`. Without it, type that command first.
+No configuration files or environment variables are needed.
 
-In both clients, each line you type is sent as one protocol message, terminated
-with the newline delimiter. Ctrl-D closes the connection.
+## Protocol and matching
 
-## Configuration
+Commands are case-sensitive text lines. Supported instruments are `JNST` and
+`IMCT`; quantity and price are positive integers.
 
-No configuration files or environment variables are required. Everything is
-passed on the command line, the defaults are `127.0.0.1` and port `5000` for
-every program.
+| Client | Commands |
+| --- | --- |
+| Trader | `LOGIN <username>`, `BUY <instrument> <quantity> <price>`, `SELL <instrument> <quantity> <price>`, `CANCEL <order-id>`, `QUIT` |
+| Market data | `SUBSCRIBE <instrument>`, `UNSUBSCRIBE <instrument>`, `QUIT` |
 
-## Bonus
+Usernames contain letters, digits, or underscores and must be unique among
+connected traders. A connection selects its role by logging in or subscribing.
+Replies include `OK`, `ERROR <detail>`, `ORDER_ACCEPTED <id>`,
+`ORDER_CANCELLED <id>`, and `BOUGHT` / `SOLD` / `TRADE` followed by
+`<instrument> <quantity> <price>`.
 
+Orders match only against the **same price**, in FIFO order within that price
+level; this is not a price-crossing limit order book. Unfilled quantities rest
+in memory. Only the order owner can cancel an order. Orders remain in the book
+after their trader disconnects; there is no persistence across server restarts.
+
+## Experiments and documentation
+
+On FreeBSD/macOS, build first, then run an experiment from the repository root:
 
 ```sh
-./client/run-bonus <count> [host] [port] [src-ip,src-ip,...]
+make
+python3 tools/experiment.py 4
 ```
 
-The optional source-IP list lets the client spread its connections over several
-local addresses, which is needed to get past the ~64k ephemeral-port limit of a
-single source address.
+The existing harness provides eight observational experiments covering socket
+states, message fragmentation, idle clients, FIN/RST, slow receivers, and client
+disconnection. Some wait for Ctrl-C so you can inspect sockets or packet traces;
+they are not an automated assertion-based test suite. See
+[the experiment guide](docs/experiments.md) for details.
 
-### One-time host setup (FreeBSD)
+- [Report (PDF)](docs/report.pdf): rendered from the original LaTeX report.
+  Nine referenced screenshots were unavailable and are explicitly marked in
+  the PDF. LaTeX source is excluded from this repository.
+- [Scalability procedure and findings](docs/scalability.md).
+- [Raw historical measurements](docs/results/idle-connections.txt): up to
+  70,000 **idle** loopback connections on the original tuned FreeBSD VM.
+  These results do not establish active-client capacity or throughput.
 
-```sh
-echo 'kern.ipc.maxsockets="300000"' >> /boot/loader.conf
+## Project status and limitations
 
-cat >> /etc/sysctl.conf <<'EOF'
-kern.maxfiles=500000
-kern.maxfilesperproc=200000
-kern.ipc.soacceptqueue=8192
-kern.ipc.nmbclusters=400000
-EOF
+This exchange prototype retains its original Git history and contributor attribution. It is not a production trading system.
+The protocol is plaintext; `LOGIN` selects a username without authentication.
+State is in memory, input buffers have no explicit size limit, and verbose logs
+include received messages. Outbound queues are capped at 1 MiB per client;
+messages appended beyond the cap are discarded at a newline boundary, so slow
+clients can lose notifications. There is no replay or delivery guarantee.
 
-cat >> /etc/rc.conf <<'EOF'
-ifconfig_lo0_alias0="inet 127.0.0.2 netmask 0xffffffff"
-ifconfig_lo0_alias1="inet 127.0.0.3 netmask 0xffffffff"
-ifconfig_lo0_alias2="inet 127.0.0.4 netmask 0xffffffff"
-EOF
+The publication checks on Linux cover both portable client builds, compilation
+of the platform-independent server modules, shell/Python syntax, and PDF output.
+A socket-pair smoke check also covered framing, matching, cancellation, validation,
+and subscriber broadcasts with address/undefined-behavior sanitizers enabled.
+Native `kqueue` builds and the TCP experiments still require a FreeBSD/macOS
+host; they have not been rerun for publication. The 70,000-connection experiment
+is manual and has not been rerun either.
 
-reboot
+## Layout
+
+```text
+src/server/                 event loop, protocol, parsing, and order books
+src/client/                 interactive clients and connection-load generator
+server/run-server           server launcher; binary is built alongside it
+client/run-*                client launchers; binaries are built alongside them
+tools/experiment.py         original eight-experiment TCP harness
+tools/bonus_measure.sh      FreeBSD resource measurement helper (port 5000)
+docs/                       report, experiment notes, and historical results
+Makefile                    C++17 build targets
 ```
-
-Verify after the reboot:
-
-```sh
-sysctl kern.ipc.maxsockets      # expect 300000
-sysctl kern.maxfiles            # expect 500000
-sysctl kern.maxfilesperproc     # expect 200000
-ifconfig lo0 | grep inet        # expect 127.0.0.1 .2 .3 .4
-ulimit -n                       # expect >= 200000
-```
-
-### Taking a data point
-
-Make the helper executable:
-
-```sh
-chmod +x src/bonus_measure.sh
-```
-
-Pane 1 — server:
-
-```sh
-pkill -f exchange_server
-./server/run-server 127.0.0.1 5000 > /tmp/server.log 2>&1 &
-```
-
-Pane 2 — client, which holds the connections open until Ctrl-C:
-
-```sh
-./client/run-bonus 10000 127.0.0.1 5000 127.0.0.2,127.0.0.3,127.0.0.4
-# wait for:  Established 10000 / 10000
-```
-
-Pane 1 — measure:
-
-```sh
-./src/bonus_measure.sh 10000 | tee -a /tmp/bonus_results.txt
-```
-
-Then Ctrl-C the client and wait for the sockets to drain before the next N:
-
-```sh
-netstat -an -p tcp | grep -c ESTABLISHED    # back to baseline
-netstat -an -p tcp | grep -c TIME_WAIT      # near 0
-```
-
-Repeat for each connection count.
